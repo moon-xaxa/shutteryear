@@ -17,7 +17,7 @@ Pictures from old phone/            Sorted/
                                       Duplicates/
 ```
 
-> **Early version.** It has been tested on Windows 11 only. Keep a backup of your photos, as you should with any program that moves files.
+> **Early version.** It has been used on Windows 11. On macOS and Linux only the automatic tests have been run so far, nobody has tried the interface there yet. Keep a backup of your photos, as you should with any program that moves files.
 
 ## Start
 
@@ -25,7 +25,7 @@ Pictures from old phone/            Sorted/
 2. Download this project (**Code → Download ZIP**) and unpack it.
 3. Double-click `Start Shutteryear.cmd`. The program opens in your browser, but it runs only on your own computer.
 
-On macOS and Linux, `python3 prototype/server.py` should start it. That is not tested yet.
+On macOS and Linux, start it with `python3 prototype/server.py`. On some Linux systems the window for choosing a folder needs the package `python3-tk`. Without it, type the folder path instead.
 
 ## Which date does it use?
 
@@ -93,6 +93,8 @@ python -X utf8 test_server.py
 python -X utf8 test_drives.py D:\some\folder     (optional: a folder on another drive)
 ```
 
+GitHub runs them on Windows, macOS and Linux after every change.
+
 Please do not attach private photos to bug reports. The format, the camera model and the dates you expected are usually enough.
 
 ## License
@@ -113,6 +115,6 @@ Shutteryear sortiert einen Ordner voller Fotos und Videos nach Jahr und Monat. E
 - Es wird nichts überschrieben und kein Foto gelöscht. Gleiche Dateien kommen nach „Duplikate“.
 - Shutteryear prüft in jedem Ordner, welchem Datum man trauen kann, und zeigt an, ob ein Datum sicher oder geschätzt ist.
 - Eine falsch gestellte Kamerauhr lässt sich ausgleichen, und Ordner wie „Geburtstag“ können zusammenbleiben.
-- Das ist eine frühe Version, bisher nur unter Windows 11 getestet. Mach vorher eine Sicherung deiner Fotos.
+- Das ist eine frühe Version. Benutzt wurde sie bisher unter Windows 11. Unter macOS und Linux liefen nur die automatischen Tests. Mach vorher eine Sicherung deiner Fotos.
 
 **Smart App Control:** Diese Schutzfunktion von Windows 11 blockiert unbekannte Programme ohne Signatur. Die jetzige Python-Version lief auf einem Computer, auf dem sie eingeschaltet war. Eine spätere `.exe` wird anfangs nicht signiert sein und deshalb wahrscheinlich blockiert. Schalte Smart App Control nicht extra für Shutteryear aus.

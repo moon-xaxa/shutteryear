@@ -81,7 +81,6 @@ class Case(unittest.TestCase):
             return mock.Mock(wraps=s, st_dev=-1, **{k: getattr(s, k) for k in dir(s) if k.startswith("st_") and k != "st_dev"})
         return mock.patch.object(engine.os, "stat", fake)
 
-
     def content(self, tree):
         return sorted(tree.values())
 
@@ -140,6 +139,72 @@ class Plan(Case):
                          {"a/x (1).jpg": "c/IMG_5.jpg", "b/long name/x.jpg": "c/IMG_5.jpg"})
         self.assertEqual(self.goals(plan)["a/x (1).jpg"], "Duplicates/a/x (1).jpg")
         self.assertFalse([m for m in self.plan(duplicates=False)["moves"] if m["kind"] == "duplicate"])
+
+    def test_recycle_bin_is_not_a_second_copy(self):
+        one = jpg("2021:03:05 10:00:00")
+        self.put("a.jpg", one)
+        for n in (".Trash-1000/files/a.jpg", ".Trashes/501/a.jpg", ".hidden.jpg"):
+            self.put(n, one, self.target)
+        if os.name == "nt":
+            import ctypes
+            self.put("$RECYCLE.BIN/x/a.jpg", one, self.target)
+            ctypes.windll.kernel32.SetFileAttributesW(engine.join(self.target, "$RECYCLE.BIN"), 6)
+        try:
+            os.symlink(engine.join(self.source, "a.jpg"), engine.join(self.target, "link.jpg"))
+        except OSError:
+            pass                                        # Windows allows this only to administrators
+        self.assertEqual(self.goals(self.plan(layout="year")), {"a.jpg": "2021/a.jpg"})
+        self.put("2020/a.jpg", one, self.target)
+        self.assertEqual(self.goals(self.plan(layout="year")), {"a.jpg": "Duplicates/a.jpg"})
+
+    def test_folders_that_differ_only_in_case(self):
+        """Two folders on Linux become one on an USB stick. The files must get different names."""
+        real = engine.scan(self.source, self.target, Job())
+        info = {"size": 5, "mtime": 0, "modified": "2023-05-12T20:00:00Z", "created": None, "model": None, "dates": []}
+        real["files"] = {"Trip/a.jpg": info, "trip/A.jpg": info | {"size": 6}, "x/b.jpg": info | {"size": 7}, "x/B.jpg": info | {"size": 8}}
+        plan = engine.make_plan(real, Settings(self.source, self.target), Job())
+        self.assertEqual(self.goals(plan), {"Trip/a.jpg": "Undated/Trip/a.jpg", "trip/A.jpg": "Undated/trip/A (2).jpg",
+                                            "x/B.jpg": "Undated/x/B.jpg", "x/b.jpg": "Undated/x/b (2).jpg"})
+
+    def test_same_folder_with_other_name(self):
+        os.mkdir(os.path.join(self.source, "Sub"))
+        for name in ("IN", "In"):
+            other = os.path.join(self.t.name, name)
+            if os.path.isdir(other):                    # Windows and most Macs
+                self.assertTrue(engine.same(self.source, other))
+                self.assertEqual(engine.below(os.path.join(other, "SUB", "new"), self.source).lower(), "sub/new")
+                self.assertRaises(Problem, engine.check_folders, self.source, other)
+            else:
+                self.assertFalse(engine.same(self.source, other))
+        self.assertEqual(engine.below(self.source, self.source), "")
+        self.assertIsNone(engine.below(self.t.name, self.source))
+        self.assertIsNone(engine.below(self.source + "x", self.source))
+
+    @unittest.skipIf(os.name == "nt" or sys.platform == "darwin", "only Linux allows such names")
+    def test_name_that_is_not_text(self):
+        self.put("b\udcff.jpg", jpg("2021:03:05 10:00:00"))
+        before = self.tree()
+        _, r = self.sort()
+        self.assertEqual((r["done"], r["failed"], r["wrong"]), (1, [], []))
+        self.assertEqual((engine.undo(self.target, r["run"], Job())["undone"], self.tree()), (1, before))
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS only")
+    def test_locked_on_a_mac(self):
+        import stat
+        p = self.put("a.jpg", jpg("2021:03:05 10:00:00"))
+        self.put("b.jpg", jpg("2021:03:05 10:00:00", b"b"))
+        os.chflags(p, stat.UF_IMMUTABLE)
+        try:
+            for fake in (False, True):
+                with self.other_drive() if fake else mock.MagicMock():
+                    plan, r = self.sort(layout="year")
+                    self.assertEqual((r["done"], r["failed"]), (1, [{"path": "a.jpg", "why": "locked"}]))
+                    self.assertEqual(set(self.tree(self.target)), {"2021/b.jpg"})
+                    engine.undo(self.target, r["run"], Job())
+            _, r = self.sort(layout="year", copy=True)
+            self.assertEqual((r["done"], r["failed"]), (2, []))
+        finally:
+            os.chflags(p, 0)
 
     def test_camera_clock(self):
         day = 1440
@@ -461,6 +526,29 @@ class Run(Case):
                 self.assertRaises(Crash, engine.run, plan, self.s, Job())
             u = engine.undo(self.target, engine.history(self.target)[0]["run"], Job())
         self.assertEqual(([f["why"] for f in u["failed"]], self.tree()), (["both"], before))
+
+    def test_two_drives_that_look_like_one(self):
+        import errno
+        before = self.fill()
+        real = os.rename
+
+        def rename(a, b):
+            if not a.endswith(engine.PART):
+                raise OSError(errno.EXDEV, "other drive")
+            real(a, b)
+        with mock.patch.object(engine.os, "rename", rename):
+            _, r = self.sort()
+            self.assertEqual((r["done"], r["failed"], r["wrong"]), (15, [], []))
+            self.assertEqual(engine.undo(self.target, r["run"], Job())["undone"], 15)
+        self.assertEqual(self.tree(), before)
+
+    def test_cleaning_up_fails_too(self):
+        """The first error counts, not the one while removing the unfinished copy."""
+        self.fill()
+        with self.other_drive(), mock.patch.object(engine.shutil, "copystat", side_effect=OSError(28, "full")), \
+                mock.patch.object(engine, "discard", side_effect=PermissionError(13, "x")):
+            _, r = self.sort()
+        self.assertEqual((r["stopped"], r["done"]), ("disk_full", 0))
 
     def test_undo_respects_later_changes(self):
         self.fill()

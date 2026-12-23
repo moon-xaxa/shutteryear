@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import stat
+import sys
 import time
 import unicodedata
 from dataclasses import dataclass, field
@@ -33,6 +34,7 @@ LAYOUTS = ("year/month name", "year/month", "year/year-month", "year")
 PACKAGES = (".photoslibrary", ".aplibrary", ".migratedphotolibrary", ".lrdata", ".lrlibrary", ".app", ".fcpbundle", ".imovielibrary")
 HIDDEN = 0x2 | 0x4                  # Windows attributes hidden, system
 CLOUD = 0x1000 | 0x40000 | 0x400000  # content is not on this computer, reading would download it
+MAC_HIDDEN, MAC_CLOUD = 0x8000, 0x40000000      # the same for macOS
 BLOCK = 1 << 20
 RANK = {"certain": 0, "estimated": 1, "unknown": 2}
 RETRY_WAIT = 2                      # seconds before locked files are tried again
@@ -101,13 +103,43 @@ def key(name):
     return unicodedata.normalize("NFC", name).casefold()
 
 
+def identity(path):
+    try:
+        s = os.stat(long(path))
+    except OSError:
+        return None
+    return (s.st_dev, s.st_ino) if s.st_ino else None
+
+
+def below(path, folder):
+    """Path relative to the folder, "" if it is the folder itself, None if it is outside.
+
+    Compares the folders on the disk, not only their names: Pictures and pictures are the same folder on most Macs."""
+    path, folder = os.path.realpath(path), os.path.realpath(folder)
+    wanted, names = identity(folder), []
+    while os.path.normcase(path) != os.path.normcase(folder) and (not wanted or identity(path) != wanted):
+        path, name = os.path.split(path)
+        if not name:
+            return None
+        names.append(name)
+    return "/".join(reversed(names))
+
+
 def inside(path, folder):
-    path, folder = (os.path.normcase(os.path.realpath(p)).rstrip("\\/") + os.sep for p in (path, folder))
-    return path.startswith(folder)
+    return below(path, folder) is not None
 
 
 def same(a, b):
-    return inside(a, b) and inside(b, a)
+    return below(a, b) == ""
+
+
+def hidden(name, s):
+    """Hidden files and folders, also the recycle bin of every system."""
+    return name.startswith(".") or getattr(s, "st_file_attributes", 0) & HIDDEN or getattr(s, "st_flags", 0) & MAC_HIDDEN
+
+
+def in_cloud(s):
+    return getattr(s, "st_file_attributes", 0) & CLOUD or getattr(s, "st_flags", 0) & MAC_CLOUD
 
 
 def check_folders(source, target):
@@ -123,7 +155,9 @@ def check_folders(source, target):
     if os.path.exists(target) and not os.path.isdir(target):
         raise Problem("target_missing")
     system = [os.environ.get(n) for n in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData")]
-    system = [s for s in system if s] if os.name == "nt" else ["/usr", "/etc", "/System", "/Library", "/Applications", "/bin", "/var"]
+    if os.name != "nt":             # on a Mac /var also holds the temporary folders of the user
+        system = ["/usr", "/etc", "/System", "/Library", "/Applications", "/bin"] + ["/var"] * (sys.platform != "darwin")
+    system = [s for s in system if s and os.path.isdir(s)]
     for s in system:
         if inside(source, s) or inside(s, source) or inside(target, s):
             raise Problem("system_folder")
@@ -138,8 +172,7 @@ def utc(ns):
 def scan(source, target, job):
     """Reads names, sizes and dates. Result: {"files": {path: info}, "others", "cloud", "packages", "unreadable"}."""
     job.start("search")
-    skip = os.path.relpath(os.path.realpath(target), os.path.realpath(source)) if inside(target, source) else None
-    skip = key(skip.replace(os.sep, "/")) if skip else None
+    skip = below(target, source)
     result = {"files": {}, "others": 0, "cloud": 0, "packages": 0, "unreadable": []}
     found, stack = {}, [""]
     while stack:
@@ -154,13 +187,12 @@ def scan(source, target, job):
             job.check()
             try:
                 s = e.stat(follow_symlinks=False)
-                attributes = getattr(s, "st_file_attributes", 0)
-                if e.is_symlink() or e.is_junction() or e.name.startswith(".") or attributes & HIDDEN:
+                if e.is_symlink() or e.is_junction() or hidden(e.name, s):
                     continue
                 if e.is_dir(follow_symlinks=False):
                     if e.name.lower().endswith(PACKAGES):
                         result["packages"] += 1
-                    elif key(rel) != skip:
+                    elif skip is None or key(rel) != key(skip) or not same(e.path, target):
                         stack.append(rel)
                     continue
             except OSError:
@@ -169,7 +201,7 @@ def scan(source, target, job):
             ext = os.path.splitext(e.name)[1].lower()
             if ext not in reader.PHOTO | reader.VIDEO | reader.SIDECAR:
                 result["others"] += e.is_file(follow_symlinks=False)
-            elif attributes & CLOUD:
+            elif in_cloud(s):
                 result["cloud"] += 1
             else:
                 birth = getattr(s, "st_birthtime_ns", None)
@@ -241,7 +273,7 @@ def build_units(files, choices, whole=lambda path: False):
     """Files that belong together: photo, its live video, RAW next to JPG, .aae and .xmp. Result: [(paths, choice)]."""
     def day(choice):
         return choice.was or choice.date        # a corrected clock must not separate a photo from its video
-    groups = collections.defaultdict(list)
+    groups, seen = collections.defaultdict(list), collections.Counter()
     names = {key(p) for p in files}
     for p in files:
         folder, stem, ext = split(p)
@@ -249,7 +281,9 @@ def build_units(files, choices, whole=lambda path: False):
             stem = re.sub(r"(?i)^(IMG_)O(?=\d)", r"\1", stem)       # IMG_O1234.AAE belongs to IMG_1234
             if key(f"{folder}/{stem}" if folder else stem) in names:    # IMG_1.CR2.xmp
                 stem = os.path.splitext(stem)[0]
-        groups[key(folder), key(stem)].append(p)
+        same_name = folder, key(split(p)[1] + ext)
+        groups[folder, key(stem), seen[same_name]].append(p)        # a.jpg and A.jpg in one folder (Linux) are two photos
+        seen[same_name] += 1
     units = []
     for members in groups.values():
         media = [p for p in members if split(p)[2].lower() not in reader.SIDECAR]
@@ -279,6 +313,14 @@ def digest(path, job, small=False):
     return h.digest()
 
 
+def visible(path):
+    try:
+        s = os.lstat(path)
+    except OSError:
+        return None
+    return None if hidden(os.path.basename(path), s) else s
+
+
 def find_duplicates(units, files, settings, cache, job, whole=lambda path: False):
     """{index of unit: path of the file that stays}, {path: same files in the target folder}.
 
@@ -292,14 +334,13 @@ def find_duplicates(units, files, settings, cache, job, whole=lambda path: False
     top = long(settings.target)
     own = key(long(os.path.realpath(settings.source)))              # the source may lie inside the target
     for root, folders, names in os.walk(top):
-        folders[:] = [n for n in folders if key(os.path.join(long(os.path.realpath(root)), n)) != own and (root != top or key(n) not in skip)]
+        job.check()
+        folders[:] = [n for n in folders if key(os.path.join(long(os.path.realpath(root)), n)) != own and (root != top or key(n) not in skip)
+                      and visible(os.path.join(root, n))]       # a photo in the recycle bin is not a second copy
         for n in names:
             full = os.path.join(root, n)
-            try:
-                s = os.stat(full)
-            except OSError:
-                continue
-            if s.st_size in sizes and not getattr(s, "st_file_attributes", 0) & CLOUD and not n.endswith(PART):
+            s = visible(full)
+            if s and stat.S_ISREG(s.st_mode) and s.st_size in sizes and not in_cloud(s) and not n.endswith(PART):
                 rel = os.path.relpath(full, top).replace(os.sep, "/")
                 sizes[s.st_size].append((settings.target, rel, s.st_mtime_ns))
 
@@ -364,11 +405,16 @@ def place_whole(top, members, there, settings, base, used):
     months = collections.Counter((d.year, d.month) for d in dates)
     best = min(months, key=lambda m: (-months[m], m))
     date = next(d for d in dates if (d.year, d.month) == best)
-    home = first = month_folder(date, settings.layout, settings.language) + "/" + split(top)[1] + split(top)[2]
+    month = month_folder(date, settings.layout, settings.language)
+    home = first = month + "/" + split(top)[1] + split(top)[2]
+    try:
+        present = {key(month + "/" + n) for n in os.listdir(join(settings.target, month))}
+    except OSError:
+        present = set()
     n = 1
     if not base or key(base + "/" + top) != key(home):
         # Two folders with the same name are two events. Only a repeated copy goes into the same folder again.
-        while key(home) in used or os.path.lexists(join(settings.target, home)) and not (
+        while key(home) in used or key(home) in present and not (
                 settings.copy and any(key(t).startswith(key(home) + "/") for paths, _ in members for p in paths for t in there.get(p, ()))):
             n += 1
             home = f"{first} ({n})"
@@ -417,10 +463,10 @@ def make_plan(scanned, settings, job, cache=None, now=None):
     units.sort(key=lambda u: u[0][0])
     twins, there = find_duplicates(units, files, settings, {} if cache is None else cache, job, whole) if settings.duplicates else ({}, {})
     undated, duplicates = SPECIAL[settings.language]
-    taken, moves, in_place = {}, [], 0
+    taken, listed, moves, in_place = collections.defaultdict(set), set(), [], 0
     base = ""
     if inside(settings.source, settings.target):
-        base = os.path.relpath(os.path.realpath(settings.source), os.path.realpath(settings.target)).replace(os.sep, "/")
+        base = below(settings.source, settings.target)
     together, homes, used = collections.defaultdict(list), {}, set()
     for u in units:
         if whole(u[0][0]):
@@ -445,17 +491,19 @@ def make_plan(scanned, settings, job, cache=None, now=None):
         if base and key((base + "/" + source_folder).rstrip("/")) == key(goal):
             in_place += len(paths)
             continue
-        if goal not in taken:
+        busy = taken[key(goal)]             # Trip and trip are one folder on most drives
+        if goal not in listed:
+            listed.add(goal)
             try:
-                taken[goal] = {key(n) for n in os.listdir(join(settings.target, goal))}
+                busy.update(key(n) for n in os.listdir(join(settings.target, goal)))
             except OSError:
-                taken[goal] = set()
+                pass
         n, names = 1, [name_parts(p) for p in paths]
-        while any(key(stem + (f" ({n})" if n > 1 else "") + ext) in taken[goal] for stem, ext in names):
+        while any(key(stem + (f" ({n})" if n > 1 else "") + ext) in busy for stem, ext in names):
             n += 1
         for p, (stem, ext) in zip(paths, names):
             name = stem + (f" ({n})" if n > 1 else "") + ext
-            taken[goal].add(key(name))
+            busy.add(key(name))
             own, level, origin = choices.get(p), choice.level, choice.source if choices.get(p) == choice else "pair"
             if home and not choice.date:
                 level, origin = "estimated", "folder"
@@ -520,6 +568,16 @@ def keep_modified(path, mtime):
             pass
 
 
+def discard(path):
+    """Removes a copy made by this program."""
+    if os.path.lexists(path):
+        try:
+            os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+        except OSError:
+            pass
+        os.remove(path)
+
+
 def copy_checked(a, b, job):
     """Copy under a temporary name, compare the checksum, then give it the real name."""
     part = b + PART
@@ -537,20 +595,26 @@ def copy_checked(a, b, job):
         if digest(part, job) != h.digest():
             raise OSError(errno.EIO, "copy differs from original", b)
         shutil.copystat(a, part)
+        if getattr(os.lstat(part), "st_flags", 0) & (stat.UF_IMMUTABLE | stat.UF_APPEND):
+            os.chflags(part, 0)             # "Locked" on a Mac: the copy could not get its real name
         keep_created(a, part)
         rename(part, b)
-    except BaseException:
-        if os.path.lexists(part):
-            os.chmod(part, stat.S_IWRITE | stat.S_IREAD)
-            os.remove(part)                 # only the unfinished copy, the original is untouched
-        raise
+    except BaseException as x:
+        try:
+            discard(part)                   # only the unfinished copy, the original is untouched
+        except OSError:
+            pass                            # for example the drive is gone: the first error is the one that counts
+        raise x
 
 
 def transfer(a, b, job):
     """Move. On the same drive only the name changes. Otherwise the original goes after a checked copy."""
     if os.stat(a).st_dev == os.stat(os.path.dirname(b)).st_dev:
-        rename(a, b)
-        return
+        try:
+            return rename(a, b)
+        except OSError as e:
+            if e.errno != errno.EXDEV and getattr(e, "winerror", 0) != 17:
+                raise                       # otherwise two drives that look like one, for example a mounted folder
     before = os.stat(a)
     copy_checked(a, b, job)
     try:
@@ -570,8 +634,7 @@ def transfer(a, b, job):
                 raise
     except OSError:
         if os.path.lexists(a):
-            os.chmod(b, stat.S_IWRITE | stat.S_IREAD)
-            os.remove(b)                    # original could not be removed: take back the copy
+            discard(b)                      # original could not be removed: take back the copy
         raise
 
 
@@ -595,7 +658,7 @@ class Journal:
         self.h = open(self.path, "a", encoding="utf-8", newline="\n")
 
     def write(self, *lines, safe=False):
-        self.h.write("".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines))
+        self.h.write("".join(json.dumps(line) + "\n" for line in lines))
         self.h.flush()
         if safe:
             os.fsync(self.h.fileno())
@@ -706,7 +769,7 @@ def verify(moves, results, settings, job):
 
 def write_report(folder, everything, moves, results):
     state = {m["from"]: results.get(i, "not started") for i, m in enumerate(moves)}
-    with open(os.path.join(folder, "report.csv"), "w", encoding="utf-8-sig", newline="") as h:
+    with open(os.path.join(folder, "report.csv"), "w", encoding="utf-8-sig", errors="backslashreplace", newline="") as h:
         w = csv.writer(h, delimiter=";")
         w.writerow(["from", "to", "date", "date source", "certainty", "date in the file before clock correction", "same as", "result"])
         for m in everything:
@@ -782,8 +845,7 @@ def undo(target, name, job):
             try:
                 job.check()
                 if i not in r["done"] and os.path.isfile(a) and os.path.lexists(b + PART):
-                    os.chmod(b + PART, stat.S_IWRITE | stat.S_IREAD)
-                    os.remove(b + PART)     # unfinished copy from the crash, the original is still there
+                    discard(b + PART)       # unfinished copy from the crash, the original is still there
                 if os.path.lexists(a):
                     why = "name_taken" if i in r["done"] else "both" if i in r["do"] and os.path.lexists(b) else None
                 elif not os.path.lexists(b):

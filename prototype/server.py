@@ -68,7 +68,9 @@ class App:
         try:
             r = subprocess.run([sys.executable, os.path.abspath(__file__), "--pick", str(title), str(start)], capture_output=True,
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            return {"path": json.loads(r.stdout or b'""')}
+            if r.returncode or not r.stdout:        # some Linux systems have Python without tkinter
+                raise self.e.Problem("no_dialog")
+            return {"path": json.loads(r.stdout)}
         finally:
             self.picking = False
 

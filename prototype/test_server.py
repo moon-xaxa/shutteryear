@@ -80,6 +80,13 @@ class Server(Case):
         self.assertEqual(self.wait()["ok"]["undone"], 2)
         self.assertEqual(self.tree(), before)
 
+    def test_folder_window(self):
+        from unittest import mock
+        for code, out, answer in ((0, b'"C:/x"', {"path": "C:/x"}), (0, b'""', {"path": ""}), (1, b"", {"problem": "no_dialog", "values": {}})):
+            with mock.patch.object(server.subprocess, "run", return_value=mock.Mock(returncode=code, stdout=out)):
+                self.assertEqual(self.api("pick", title="x"), answer)
+        self.assertFalse(self.app.picking)
+
     def test_unexpected_error_is_reported(self):
         self.app.start("x", lambda: 1 / 0)
         self.assertEqual(self.wait()["problem"], "unexpected")

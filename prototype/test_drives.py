@@ -1,6 +1,6 @@
 """The tests of test_engine.py between two real drives, plus a hard kill in the middle of a large file.
 
-  python test_drives.py FOLDER_ON_ANOTHER_DRIVE      for example F:\\Temp
+  python test_drives.py FOLDER_ON_ANOTHER_DRIVE      for example F:\\Temp or /Volumes/STICK
 
 Only artificial files. Everything is created in a new temporary folder on both drives and removed at the end.
 """
@@ -59,16 +59,20 @@ class ThereAndBack(test_engine.Run):
         p = self.put("a.jpg", jpg("2021:03:05 10:00:00"))
         os.utime(p, ns=(exact, exact))
         os.chmod(p, 0o444)
-        created = os.stat(p).st_birthtime_ns
+        birth = lambda path: os.stat(path).st_birthtime_ns if os.name == "nt" else 0       # kept on Windows only
+        created = birth(p)
         time.sleep(3)
         plan, r = self.sort()
-        s = os.stat(engine.join(self.target, plan["moves"][0]["to"]))
+        self.assertEqual((r["done"], r["failed"]), (1, []))
+        moved = engine.join(self.target, plan["moves"][0]["to"])
+        s = os.stat(moved)
+        protected = not os.access(moved, os.W_OK)       # exFAT on a Mac cannot store this
         self.assertLessEqual(abs(s.st_mtime_ns - exact), 2 * 10**9)
-        self.assertLessEqual(abs(s.st_birthtime_ns - created), 2 * 10**9)
+        self.assertLessEqual(abs(birth(moved) - created), 2 * 10**9)
         engine.undo(self.target, r["run"], Job())
-        self.assertLessEqual(abs(os.stat(p).st_mtime_ns - exact), 0 if self.source.lower().startswith("c") else 2 * 10**9)
-        self.assertLessEqual(abs(os.stat(p).st_birthtime_ns - created), 2 * 10**9)
-        self.assertFalse(os.access(p, os.W_OK))
+        self.assertLessEqual(abs(os.stat(p).st_mtime_ns - exact), 0 if type(self) is ThereAndBack else 2 * 10**9)
+        self.assertLessEqual(abs(birth(p) - created), 2 * 10**9)
+        self.assertEqual(not os.access(p, os.W_OK), protected)
         os.chmod(p, 0o666)
 
     def test_cancel_inside_a_large_file(self):
