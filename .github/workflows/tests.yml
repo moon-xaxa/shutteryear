@@ -1,0 +1,39 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        python: ["3.12", "3.14"]
+    defaults:
+      run:
+        working-directory: prototype
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install pillow
+      - run: python -X utf8 test_reader.py
+        if: ${{ !cancelled() }}
+      - run: python -X utf8 test_autodate.py
+        if: ${{ !cancelled() }}
+      - run: python -X utf8 test_engine.py
+        if: ${{ !cancelled() }}
+      - run: python -X utf8 test_server.py
+        if: ${{ !cancelled() }}
