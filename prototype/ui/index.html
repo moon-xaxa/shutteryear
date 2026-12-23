@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shutteryear</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23123f66'/%3E%3Cpath d='M7 8h4v16H7zM14 13h4v11h-4zM21 18h4v6h-4z' fill='%23dfe9ee'/%3E%3C/svg%3E">
+<style>
+/* Cyanotype: the more photos a month has, the longer it was exposed. Olive is the colour of the paper before it is washed: not certain yet. */
+:root{
+  --paper:#e3ebef; --sheet:#f8fbfc; --ink:#102c41; --soft:#4a6474; --line:#bccdd6;
+  --blue:#123f66; --olive:#6f6a12; --olive-pale:#ddd99a; --red:#a3262a;
+  --head:"Bahnschrift","DIN Alternate","Avenir Next",system-ui,sans-serif;
+  --text:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 var(--text);display:grid;grid-template-columns:minmax(20rem,25rem) 1fr;grid-template-rows:auto 1fr}
+header{grid-column:1/-1;display:flex;align-items:center;gap:1rem;padding:.7rem 1.6rem;background:var(--blue);color:#eaf2f6}
+header strong{font:600 1.25rem/1 var(--head);margin-right:auto}
+header button{background:none;border:1px solid transparent;color:inherit;padding:.3rem .6rem}
+header button:hover{border-color:#7fa3bd}
+header button[aria-pressed=true]{background:#eaf2f6;color:var(--blue)}
+aside{padding:1.8rem 1.6rem;overflow:auto}
+main{background:var(--sheet);padding:1.8rem 2.2rem 0;overflow:auto;display:flex;flex-direction:column}
+main>div:not(.act){flex:1 0 auto}
+h1{font:600 1.75rem/1.2 var(--head);margin:0 0 .6rem;text-wrap:balance}
+h2{font:600 1.15rem/1.3 var(--head);margin:2.2rem 0 .5rem}
+aside h2:first-child,main h2:first-child{margin-top:0}
+p{margin:0 0 .9rem;max-width:62ch}
+small,.soft{color:var(--soft);font-size:.875rem}
+label{display:block}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--blue);background:transparent;padding:.5rem .95rem;border-radius:3px}
+button:hover:not(:disabled){background:#d2dfe6}
+button:disabled{opacity:.45;cursor:default}
+button.go{background:var(--blue);color:#fff;font-weight:600}
+button.go:hover:not(:disabled){background:#0b2d4b}
+button.link{border:0;padding:0;text-decoration:underline;text-underline-offset:3px;background:none}
+:focus-visible{outline:3px solid #2f8fce;outline-offset:2px}
+.path{display:flex;margin:.25rem 0 1.1rem}
+.path input{flex:1;min-width:0;padding:.5rem .6rem;border:1px solid var(--soft);border-right:0;border-radius:3px 0 0 3px;background:#fff}
+.path button{border-radius:0 3px 3px 0;white-space:nowrap}
+.note{border-left:4px solid var(--olive);padding:.1rem 0 .1rem .8rem;margin:0 0 1rem;max-width:62ch}
+.note.bad{border-color:var(--red)}
+fieldset{border:0;padding:0;margin:0 0 1.5rem;min-width:0}
+legend{font:600 1.05rem/1.4 var(--head);padding:0;margin-bottom:.3rem}
+.opt{display:grid;grid-template-columns:1.35rem 1fr;gap:.15rem .35rem;padding:.25rem 0}
+.opt input{margin:.33rem 0 0;width:1rem;height:1rem;accent-color:var(--blue)}
+.opt small{display:block;line-height:1.4}
+select{padding:.4rem .5rem;border:1px solid var(--soft);border-radius:3px;background:#fff;max-width:100%}
+.order{list-style:none;padding:0;margin:.4rem 0 0 1.7rem}
+.order li{display:flex;align-items:center;gap:.4rem;padding:.12rem 0}
+.order label{flex:1}
+.order button{padding:0 .5rem;border-color:var(--line)}
+/* the sheet of years */
+table{border-collapse:collapse}
+.years{width:100%;max-width:70rem;table-layout:fixed;border-spacing:3px;border-collapse:separate;margin-left:-3px}
+.years th{font:600 .9rem/1.2 var(--head);text-align:left;padding:.2rem 0;color:var(--soft)}
+.years th:first-child{width:4.2rem}
+.years tbody th{font-size:1.3rem;color:var(--ink)}
+.years td{padding:0;height:3rem}
+.years td.none{background:#ebf1f4}
+.years button{position:relative;width:100%;height:3rem;border:0;border-radius:0;padding:0;font:600 1rem/1 var(--head);background:var(--tone);color:var(--on);overflow:hidden}
+.years button:hover:not(:disabled){background:var(--tone);outline:3px solid #2f8fce}
+.years i{position:absolute;left:0;bottom:0;height:6px;background:var(--olive-pale);border-top:1px solid var(--olive)}
+.key{display:flex;flex-wrap:wrap;gap:.3rem 1.4rem;margin:.8rem 0 0}
+.key span::before{content:"";display:inline-block;width:1rem;height:.7rem;margin-right:.4rem;background:var(--c)}
+.rest{margin:1.4rem 0 0;padding:0;list-style:none}
+.rest li{padding:.15rem 0}
+details{border-top:1px solid var(--line)}
+details:last-of-type{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;padding:.55rem .2rem;overflow-wrap:anywhere}
+summary b{font-weight:600}
+summary .warn{color:var(--olive);font-weight:600}
+.inner{padding:.2rem .2rem 1.1rem 1.1rem}
+.inner select{width:auto}
+details.clock{border:0!important}
+details.clock>summary{padding:.2rem 0;color:var(--blue);text-decoration:underline;text-underline-offset:3px}
+.cam{padding:.4rem 0 .5rem}
+.shift{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;margin:.35rem 0}
+.shift input{width:6.5rem;padding:.35rem .5rem;border:1px solid var(--soft);border-radius:3px;background:#fff}
+.scroll{overflow-x:auto}
+.data th,.data td{text-align:left;padding:.25rem 1.2rem .25rem 0;font-size:.9rem;vertical-align:top;border-bottom:1px solid #dce6eb}
+.data th{color:var(--soft);font-weight:600}
+.data td.file{overflow-wrap:anywhere;min-width:11rem}
+.estimated{color:var(--olive);font-weight:600}
+.unknown{color:var(--red)}
+.act{position:sticky;bottom:0;margin:2rem -2.2rem 0;padding:1rem 2.2rem;background:var(--sheet);border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:.6rem 1.1rem;align-items:center}
+progress{width:100%;max-width:40rem;height:1.1rem;display:block;margin:1rem 0 .5rem;accent-color:var(--blue)}
+.now{height:1.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40rem}
+.runs{list-style:none;padding:0;margin:0}
+.runs li{padding:.6rem 0;border-top:1px solid var(--line)}
+dialog{border:0;padding:0;width:min(62rem,94vw);max-height:86vh;background:var(--sheet);color:inherit;box-shadow:0 1.2rem 4rem #0b2d4b80}
+dialog::backdrop{background:#0b2d4b66}
+dialog .top{position:sticky;top:0;background:var(--sheet);display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1.1rem 1.5rem;border-bottom:1px solid var(--line)}
+dialog h2{margin:0}
+dialog .in{padding:1rem 1.5rem 1.5rem}
+@media(max-width:60rem){
+  html,body{height:auto}
+  body{display:block}
+  header{padding:.7rem 1.1rem;gap:.3rem}
+  aside{padding:1.3rem 1.1rem}
+  main{padding:1.3rem 1.1rem 0;overflow:visible}
+  .act{margin:1.5rem -1.1rem 0;padding:1rem 1.1rem}
+  .years{table-layout:auto}
+  .years td,.years button{height:2.4rem}
+  .years button{font-size:.8rem}
+  .years th:first-child{width:auto;padding-right:.3rem}
+  .years tbody th{font-size:1rem}
+}
+@media(prefers-reduced-motion:no-preference){
+  .develop button{animation:expose .7s ease-out backwards;animation-delay:calc(var(--n)*18ms)}
+  @keyframes expose{from{background:var(--olive-pale);color:transparent}}
+}
+</style>
+</head>
+<body>
+<header><strong>Shutteryear</strong>
+  <button data-lang="de" lang="de">Deutsch</button><button data-lang="en" lang="en">English</button><button id="quit"></button></header>
+<aside id="side"></aside>
+<main id="main" aria-live="polite"></main>
+<dialog id="files"></dialog>
+<script nonce="%NONCE%">
+"use strict";
+const TOKEN="%TOKEN%";
+const TEXT={
+en:{
+  quit:"Quit",bye:"Shutteryear is closed. You can close this tab.",lost:"Shutteryear is no longer running. Start it again to continue. Nothing is lost: earlier sortings can be undone after the restart.",
+  title:"Sort photos by year and month",intro:"Choose the folder with your photos and videos. You will see a preview first. Files only move when you say so.",
+  source:"Folder to sort",target:"Where should the sorted photos go?",source_h:"Source folder",target_h:"Target folder",choose:"Choose…",scan:"Search for photos",sub:"Sorted",
+  empty_h:"Your years will appear here",empty:"Each row is a year, each field a month. The more photos a month has, the darker its field.",
+  safe:"Everything stays on this computer. Nothing is uploaded, deleted or overwritten.",
+  runs:"Earlier sortings in this target folder",run_n:"{n} files from {source}",run_copy:"{n} files copied from {source}",run_open:"Was interrupted.",run_none:"Undone.",undo:"Undo",undo_q:"Put {n} files back to where they were?",
+  phase:{search:"Looking for photos and videos",read:"Reading dates",dates:"Choosing dates",compare:"Looking for duplicates",move:"Moving files",copy:"Copying files",verify:"Checking the result",undo:"Putting files back","":"Starting"},
+  of:"{a} of {b}",found:"{n} found",cancel:"Cancel",stop:"Stop",stop_note:"You can stop at any time. Files that are already sorted stay sorted, and you can undo them.",
+  when:"Which date counts?",auto:"Automatic",auto_s:"Checks in every folder which date can be trusted.",certain:"Certain dates only",certain_s:"Everything else goes to “Undated”.",custom:"My own order",custom_s:"The first date found counts.",
+  g:{capture:"Capture date",video_header:"Video date",name:"File name",messenger:"WhatsApp file name",neighbours:"Neighbouring numbers",modified:"Change date",created:"Creation date",pair:"Belongs to photo",folder:"Belongs to folder",undated:"No date"},
+  up:"Move up",down:"Move down",what:"What happens to the originals?",move:"Move",move_s:"Can be undone.",copy:"Copy",copy_s:"Originals stay where they are. Needs more space.",
+  shape:"Folders",dup:"Put identical files into “Duplicates”",dup_s:"Only files with exactly the same content.",dup_copy_s:"Identical files are copied only once.",
+  preview:"{n} photos and videos found",preview_0:"No photos or videos found",preview_0s:"This folder has none in a supported format. Choose another folder.",
+  extra:"In addition {n} small companion files (.aae, .xmp) that move with their photos.",
+  k_certain:"Date certain",k_est:"Bottom bar: share with an estimated date",
+  undated:"{n} without a usable date go to “Undated”",duplicate:"{n} identical files go to “Duplicates”",duplicate_copy:"{n} identical files are not copied again",show:"Show",
+  others:"{n} other files stay where they are",sidecars:"{n} companion files without a photo stay where they are",left:"{n} files stay because you left out their folder",in_place:"{n} files are already in the right place",cloud:"{n} files are only in the cloud (e.g. OneDrive) and stay there. Download them first if you want to sort them.",packages:"{n} photo libraries or apps are left untouched",unreadable:"{n} files or folders could not be read",
+  folders:"Folders and their dates",folders_s:"If a folder looks wrong, choose another date for it.",root:"(chosen folder itself)",use:"Date for this folder",as_set:"As set on the left",leave:"Leave this folder as it is",sum:"{n} files",est_n:"{n} estimated",unk_n:"{n} without date",
+  together:"Folder",keep_no:"Sort files one by one",keep_yes:"Keep “{f}” together",keep_sub:"Keep “{f}” together with all its subfolders",kept:"stays together",
+  keep_to:"The whole folder goes to {to}. Other files in it, such as PDFs, stay where they are.",keep_span:"The files are from {n} months ({a} to {b}). The month with the most files counts.",keep_undated:"No file in it has a usable date, so the folder goes to “Undated”.",
+  clock:"Correct the camera clock",clock_s:"If the clock was wrong, enter by how much the dates should move. Only the sorting changes, not the files.",cam_0:"Unknown camera or video",cam_n:"{n} files, {a} to {b}",cam_new:"Corrected: {a} to {b}",days:"days",hours:"hours",clock_on:"clock corrected",was:"Camera: {d}",fix:"Look at this folder",
+  w:{camera_clock:"The camera clock probably jumped back (found {n}×). Some dates may be wrong.",converted_videos:"{n} videos only carry the day they were converted. That date is not used.",folder_year:"The folder name says {n}, but no photo in it is from that year. Either the camera clock was wrong or the name is."},
+  warn:"Please check",move_n:"Move {n} files",copy_n:"Copy {n} files",back:"Other folder",space:"Needs {a}, {b} free.",
+  file:"File",date:"Date",from:"Taken from",sure:"Certainty",goes:"Goes to",twin:"Same as",lv:{certain:"certain",estimated:"estimated",unknown:"unknown"},first:"The first {n} of {all} files.",close:"Close",
+  done_h:"{n} files sorted",done_copy:"{n} files copied",done_ok:"Checked: every file is in its new place.",done_wrong:"{n} files are not where they should be. See the report.",
+  stopped:{cancelled:"Stopped. {n} files are still in their old place.",disk_full:"The target drive is full. {n} files are still in their old place.",drive_gone:"A drive is no longer connected. Connect it and start Shutteryear again."},
+  failed:"{n} files were not sorted",failed_undo:"{n} files were not put back",why:{changed:"changed in the meantime",missing:"no longer there",locked:"in use by another program",name_taken:"name is already taken",both:"exists in both places",disk_full:"drive is full",error:"could not be read or written"},
+  open:"Open target folder",report:"Open reports",again:"Sort another folder",undone_h:"{n} files put back",undone_0:"There was nothing to put back",
+  p:{source_missing:"This folder to sort does not exist.",target_missing:"The target needs a full folder path on a connected drive.",same_folder:"Source and target are the same folder. Choose another target, for example a new folder inside.",system_folder:"This folder contains programs or the operating system. Shutteryear does not sort those.",disk_full:"Not enough space on the target drive: {a} needed, {b} free.",busy:"Shutteryear is still working.",no_scan:"The preview is out of date. Search again.",run_missing:"This sorting was not found.",undo_copy:"Copied files are not removed automatically. Your originals never moved.",bad_settings:"These settings do not fit together.",unexpected:"Something unexpected happened: {detail}"},
+},
+de:{
+  quit:"Beenden",bye:"Shutteryear ist beendet. Du kannst diesen Tab schließen.",lost:"Shutteryear läuft nicht mehr. Starte es neu, um weiterzumachen. Es geht nichts verloren: Frühere Sortierungen lassen sich auch nach dem Neustart rückgängig machen.",
+  title:"Fotos nach Jahr und Monat sortieren",intro:"Wähle den Ordner mit deinen Fotos und Videos. Du siehst zuerst eine Vorschau. Verschoben wird erst, wenn du es sagst.",
+  source:"Welcher Ordner soll sortiert werden?",target:"Wohin sollen die sortierten Fotos?",source_h:"Quellordner",target_h:"Zielordner",choose:"Auswählen…",scan:"Fotos suchen",sub:"Sortiert",
+  empty_h:"Hier erscheinen deine Jahre",empty:"Jede Zeile ist ein Jahr, jedes Feld ein Monat. Je mehr Fotos ein Monat hat, desto dunkler ist sein Feld.",
+  safe:"Alles bleibt auf diesem Computer. Nichts wird hochgeladen, gelöscht oder überschrieben.",
+  runs:"Frühere Sortierungen in diesem Zielordner",run_n:"{n} Dateien aus {source}",run_copy:"{n} Dateien kopiert aus {source}",run_open:"Wurde unterbrochen.",run_none:"Rückgängig gemacht.",undo:"Rückgängig machen",undo_q:"{n} Dateien wieder an ihren alten Platz legen?",
+  phase:{search:"Suche Fotos und Videos",read:"Lese Daten aus",dates:"Wähle das passende Datum",compare:"Suche Duplikate",move:"Verschiebe Dateien",copy:"Kopiere Dateien",verify:"Prüfe das Ergebnis",undo:"Lege Dateien zurück","":"Starte"},
+  of:"{a} von {b}",found:"{n} gefunden",cancel:"Abbrechen",stop:"Anhalten",stop_note:"Du kannst jederzeit anhalten. Schon sortierte Dateien bleiben sortiert und lassen sich zurücklegen.",
+  when:"Welches Datum zählt?",auto:"Automatisch",auto_s:"Prüft in jedem Ordner, welchem Datum man trauen kann.",certain:"Nur sichere Daten",certain_s:"Alles andere kommt nach „Ohne Datum“.",custom:"Eigene Reihenfolge",custom_s:"Das erste gefundene Datum zählt.",
+  g:{capture:"Aufnahmedatum",video_header:"Videodatum",name:"Dateiname",messenger:"WhatsApp-Dateiname",neighbours:"Benachbarte Bildnummern",modified:"Änderungsdatum",created:"Erstelldatum",pair:"Gehört zum Foto",folder:"Gehört zum Ordner",undated:"Kein Datum"},
+  up:"Nach oben",down:"Nach unten",what:"Was passiert mit den Originalen?",move:"Verschieben",move_s:"Lässt sich rückgängig machen.",copy:"Kopieren",copy_s:"Die Originale bleiben liegen. Braucht mehr Platz.",
+  shape:"Ordner",dup:"Gleiche Dateien nach „Duplikate“ legen",dup_s:"Nur Dateien mit exakt gleichem Inhalt.",dup_copy_s:"Gleiche Dateien werden nur einmal kopiert.",
+  preview:"{n} Fotos und Videos gefunden",preview_0:"Keine Fotos oder Videos gefunden",preview_0s:"In diesem Ordner liegt nichts in einem unterstützten Format. Wähle einen anderen Ordner.",
+  extra:"Dazu {n} kleine Begleitdateien (.aae, .xmp), die mit ihren Fotos mitgehen.",
+  k_certain:"Datum sicher",k_est:"Balken unten: Anteil mit geschätztem Datum",
+  undated:"{n} ohne brauchbares Datum kommen nach „Ohne Datum“",duplicate:"{n} gleiche Dateien kommen nach „Duplikate“",duplicate_copy:"{n} gleiche Dateien werden nicht noch einmal kopiert",show:"Anzeigen",
+  others:"{n} andere Dateien bleiben liegen",sidecars:"{n} Begleitdateien ohne Foto bleiben liegen",left:"{n} Dateien bleiben liegen, weil du ihren Ordner auslässt",in_place:"{n} Dateien liegen schon richtig",cloud:"{n} Dateien liegen nur in der Cloud (z. B. OneDrive) und bleiben dort. Lade sie zuerst herunter, wenn sie sortiert werden sollen.",packages:"{n} Fotomediatheken oder Programme bleiben unberührt",unreadable:"{n} Dateien oder Ordner waren nicht lesbar",
+  folders:"Ordner und ihre Daten",folders_s:"Sieht ein Ordner falsch aus, wähle für ihn ein anderes Datum.",root:"(der gewählte Ordner selbst)",use:"Datum für diesen Ordner",as_set:"Wie links eingestellt",leave:"Diesen Ordner nicht anfassen",sum:"{n} Dateien",est_n:"{n} geschätzt",unk_n:"{n} ohne Datum",
+  together:"Ordner",keep_no:"Dateien einzeln einsortieren",keep_yes:"„{f}“ zusammenhalten",keep_sub:"„{f}“ mit allen Unterordnern zusammenhalten",kept:"bleibt zusammen",
+  keep_to:"Der ganze Ordner kommt nach {to}. Andere Dateien darin, zum Beispiel PDFs, bleiben liegen.",keep_span:"Die Dateien sind aus {n} Monaten ({a} bis {b}). Es zählt der Monat mit den meisten Dateien.",keep_undated:"Keine Datei darin hat ein brauchbares Datum, deshalb kommt der Ordner nach „Ohne Datum“.",
+  clock:"Kamerauhr ausgleichen",clock_s:"Ging die Uhr falsch, gib an, um wie viel die Daten verschoben werden sollen. Das ändert nur die Sortierung, nicht die Dateien.",cam_0:"Unbekannte Kamera oder Video",cam_n:"{n} Dateien, {a} bis {b}",cam_new:"Ausgeglichen: {a} bis {b}",days:"Tage",hours:"Stunden",clock_on:"Uhr ausgeglichen",was:"Kamera: {d}",fix:"Diesen Ordner ansehen",
+  w:{camera_clock:"Die Kamerauhr ist wahrscheinlich {n}-mal zurückgesprungen. Manche Daten können falsch sein.",converted_videos:"{n} Videos tragen nur den Tag, an dem sie umgewandelt wurden. Dieses Datum wird nicht benutzt.",folder_year:"Im Ordnernamen steht {n}, aber kein Foto darin ist aus diesem Jahr. Entweder ging die Kamerauhr falsch oder der Name stimmt nicht."},
+  warn:"Bitte prüfen",move_n:"{n} Dateien verschieben",copy_n:"{n} Dateien kopieren",back:"Anderer Ordner",space:"Braucht {a}, frei sind {b}.",
+  file:"Datei",date:"Datum",from:"Woher",sure:"Wie sicher",goes:"Kommt nach",twin:"Gleich wie",lv:{certain:"sicher",estimated:"geschätzt",unknown:"unbekannt"},first:"Die ersten {n} von {all} Dateien.",close:"Schließen",
+  done_h:"{n} Dateien sortiert",done_copy:"{n} Dateien kopiert",done_ok:"Geprüft: Jede Datei liegt an ihrem neuen Platz.",done_wrong:"{n} Dateien liegen nicht dort, wo sie sein sollten. Sieh im Bericht nach.",
+  stopped:{cancelled:"Angehalten. {n} Dateien liegen noch am alten Platz.",disk_full:"Das Ziellaufwerk ist voll. {n} Dateien liegen noch am alten Platz.",drive_gone:"Ein Laufwerk ist nicht mehr verbunden. Schließe es an und starte Shutteryear neu."},
+  failed:"{n} Dateien wurden nicht sortiert",failed_undo:"{n} Dateien wurden nicht zurückgelegt",why:{changed:"inzwischen geändert",missing:"nicht mehr da",locked:"von einem anderen Programm benutzt",name_taken:"Name ist schon vergeben",both:"liegt an beiden Stellen",disk_full:"Laufwerk ist voll",error:"nicht lesbar oder nicht schreibbar"},
+  open:"Zielordner öffnen",report:"Berichte öffnen",again:"Weiteren Ordner sortieren",undone_h:"{n} Dateien zurückgelegt",undone_0:"Es gab nichts zurückzulegen",
+  p:{source_missing:"Den Ordner zum Sortieren gibt es nicht.",target_missing:"Das Ziel braucht einen vollständigen Ordnerpfad auf einem angeschlossenen Laufwerk.",same_folder:"Quelle und Ziel sind derselbe Ordner. Wähle ein anderes Ziel, zum Beispiel einen neuen Ordner darin.",system_folder:"In diesem Ordner liegen Programme oder das Betriebssystem. So etwas sortiert Shutteryear nicht.",disk_full:"Auf dem Ziellaufwerk ist zu wenig Platz: {a} nötig, {b} frei.",busy:"Shutteryear arbeitet noch.",no_scan:"Die Vorschau ist veraltet. Suche noch einmal.",run_missing:"Diese Sortierung wurde nicht gefunden.",undo_copy:"Kopierte Dateien werden nicht automatisch entfernt. Deine Originale lagen die ganze Zeit am alten Platz.",bad_settings:"Diese Einstellungen passen nicht zusammen.",unexpected:"Etwas Unerwartetes ist passiert: {detail}"},
+}};
+const $=s=>document.querySelector(s), side=$("#side"), main=$("#main"), box=$("#files");
+const GROUPS=["capture","video_header","name","messenger","neighbours","modified","created"];
+const GROUP_OF={exif_original:"capture",exif_digitized:"capture",video_apple:"capture",avi_header:"capture",name_unix:"name",name_messenger:"messenger"};
+let lang=navigator.language.startsWith("de")?"de":"en", L=TEXT[lang];
+let view="start", source="", target="", ownTarget=false, check={problem:null,history:[]}, sum=null, result=null, problem=null, job=null, fresh=false, open=new Set();
+const set={mode:"auto",order:GROUPS.slice(0,6),overrides:{},shifts:{},keep:[],layout:"year/month name",copy:false,duplicates:true};
+
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const num=n=>n.toLocaleString(lang);
+const fill=(t,v)=>t.replace(/\{(\w+)\}/g,(_,k)=>typeof v[k]==="number"?num(v[k]):v[k]);
+const T=(k,v={})=>esc(fill(L[k],v));
+const bytes=b=>{let i=0;while(b>=1000&&i<4){b/=1000;i++}return b.toLocaleString(lang,{maximumFractionDigits:b<10&&i?1:0})+" "+["B","KB","MB","GB","TB"][i]};
+const month=(m,w)=>new Date(2024,m-1,1).toLocaleDateString(lang,{month:w});
+const SEP=navigator.platform.startsWith("Win")?"\\":"/";
+const moved=(d,min)=>{const t=new Date(d.replace(" ","T")+"Z");t.setTime(t.getTime()+min*60000);return isNaN(t)?"":t.toISOString().slice(0,16)};
+const day=d=>d?new Date(d.replace(" ","T")).toLocaleDateString(lang,{day:"numeric",month:"short",year:"numeric"}):"–";
+
+async function api(name,body={}){
+  let r;
+  try{r=await fetch("/api/"+name,{method:"POST",headers:{"X-Token":TOKEN},body:JSON.stringify(body)})}
+  catch(e){if(view!=="end"){view="end";problem="lost";draw()}throw e}
+  return r.json();
+}
+function problemText(p){
+  const v={...(p.values||{})};
+  if("needed" in v){v.a=bytes(v.needed);v.b=bytes(v.free)}
+  return esc(fill(L.p[p.problem]||L.p.unexpected,{detail:p.problem,...v}));
+}
+
+/* ---- background work */
+async function work(name,body,then){
+  problem=null;job={phase:"",done:0,total:0,current:""};
+  const quick=name==="plan"&&sum;
+  if(!quick){view="work";draw()}
+  const s=await api(name,body);
+  if(s.problem){problem=s;view=sum&&name!=="scan"?"preview":"start";return draw()}
+  for(let wait=60;;wait=Math.min(wait*1.5,400)){
+    await new Promise(r=>setTimeout(r,wait));
+    job=await api("status");
+    if(!job.busy)break;
+    if(!quick)progress();
+    else if(wait>=400&&view!=="work"){view="work";draw()}
+  }
+  const r=job.result||{};
+  if("ok" in r)return then(r.ok);
+  if(r.problem)problem=r;
+  view=name==="plan"&&!r.problem?"start":sum&&name==="plan"?"preview":"start";
+  if(name==="run")sum=null;
+  if(view==="start")await look();
+  draw();
+}
+let turn=0;
+async function plan(){          // the newest settings win when someone clicks quickly
+  const mine=++turn;
+  while(job&&job.busy)await new Promise(r=>setTimeout(r,50));
+  if(mine!==turn)return;
+  await work("plan",{...set,language:lang},s=>{fresh=!sum;sum=s;view="preview";draw();fresh=false});
+}
+async function look(){check=await api("check",{source,target})}
+
+/* ---- pages */
+function draw(){
+  document.documentElement.lang=lang;
+  document.querySelectorAll("[data-lang]").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.lang===lang);b.disabled=view==="work"});
+  $("#quit").textContent=L.quit;$("#quit").hidden=view==="work"||view==="end";
+  const focus=document.activeElement&&document.activeElement.id, scroll=[side.scrollTop,main.scrollTop], old=main.dataset.view;
+  ({start,work:working,preview,result:finished,end}[view])();
+  main.dataset.view=view;
+  if(old===view){side.scrollTop=scroll[0];main.scrollTop=scroll[1]}
+  if(focus&&$("#"+CSS.escape(focus)))$("#"+CSS.escape(focus)).focus();
+}
+const bad=()=>problem&&problem.problem?`<p class="note bad" role="alert">${problemText(problem)}</p>`:"";
+function start(){
+  const field=(id,v)=>`<label for="${id}">${T(id)}</label><div class="path"><input id="${id}" value="${esc(v)}" spellcheck="false" autocomplete="off"><button id="pick_${id}">${T("choose")}</button></div>`;
+  side.innerHTML=`<h1>${T("title")}</h1><p>${T("intro")}</p>${field("source",source)}${field("target",target)}<div id="hint"></div><button class="go" id="scan">${T("scan")}</button>`;
+  main.innerHTML=`<div>${bad()}<h2>${T("empty_h")}</h2><p>${T("empty")}</p>${sheet({},true)}<div id="runs"></div></div><p class="soft">${T("safe")}</p>`;
+  hint();
+}
+function hint(){
+  const wrong=source&&target&&check.problem;
+  $("#hint").innerHTML=wrong?`<p class="note bad" role="alert">${problemText(check)}</p>`:"";
+  $("#scan").disabled=!source||!target||!!wrong;
+  $("#runs").innerHTML=check.history.length?`<h2>${T("runs")}</h2><ul class="runs">${check.history.map((r,i)=>`<li><b>${day(r.run.slice(0,10))}, ${esc(r.run.slice(11,16).replace("-",":"))}</b><br>${r.count?T(r.copy?"run_copy":"run_n",{n:r.count,source:r.source}):T("run_none")} ${r.finished?"":T("run_open")}${r.undo?`<br><button class="link" data-undo="${i}">${T("undo")}</button>`:""}</li>`).join("")}</ul>`:"";
+}
+function working(){
+  side.innerHTML=`<h2>${T("source_h")}</h2><p class="soft" style="overflow-wrap:anywhere">${esc(source)}</p><h2>${T("target_h")}</h2><p class="soft" style="overflow-wrap:anywhere">${esc(target)}</p>`;
+  main.innerHTML=`<div><h1 id="phase"></h1><progress id="bar"></progress><p id="count"></p><p class="soft now" id="now"></p><p class="soft" id="why"></p><button id="cancel"></button></div>`;
+  progress();
+}
+function progress(){
+  if(!$("#bar"))return;
+  const j=job, moving=["move","copy","undo"].includes(j.phase);
+  $("#phase").textContent=L.phase[j.phase]||L.phase[""];
+  if(j.total&&j.phase!=="search"){$("#bar").max=j.total;$("#bar").value=j.done}else $("#bar").removeAttribute("value");
+  $("#count").textContent=j.phase==="search"?fill(L.found,{n:j.total}):j.total?fill(L.of,{a:Math.min(j.done,j.total),b:j.total}):"";
+  $("#now").textContent=j.current||"";
+  $("#why").textContent=moving&&j.phase!=="undo"?L.stop_note:"";
+  $("#cancel").textContent=moving?L.stop:L.cancel;$("#cancel").hidden=j.phase==="verify";
+}
+function sheet(months,empty){
+  const years={};let most=1,n=0;
+  for(const [k,v] of Object.entries(months)){const [y,m]=k.split("-");(years[y]??={})[+m]=v;most=Math.max(most,v.certain+v.estimated)}
+  const list=empty?["","",""]:Object.keys(years).sort();
+  const cell=(y,m)=>{
+    const v=years[y]&&years[y][m];
+    if(!v)return `<td class="none"></td>`;
+    const all=v.certain+v.estimated, t=.1+.9*Math.sqrt(all/most), mix=(a,b)=>Math.round(a+(b-a)*t);
+    const tone=`rgb(${mix(214,18)},${mix(229,63)},${mix(238,102)})`;
+    const label=`${month(m,"long")} ${y}: ${num(all)}${v.estimated?", "+fill(L.est_n,{n:v.estimated}):""}`;
+    return `<td><button data-bucket="${y}-${String(m).padStart(2,"0")}" title="${esc(label)}" aria-label="${esc(label)}" style="--tone:${tone};--on:${t>.55?"#fff":"#102c41"};--n:${n++}">${num(all)}${v.estimated?`<i style="width:${Math.max(8,100*v.estimated/all)}%"></i>`:""}</button></td>`};
+  const range=[1,2,3,4,5,6,7,8,9,10,11,12];
+  return `<div class="scroll"><table class="years${fresh?" develop":""}"><thead><tr><th></th>${range.map(m=>`<th scope="col">${esc(month(m,"short").replace(".",""))}</th>`).join("")}</tr></thead><tbody>${list.map(y=>`<tr><th scope="row">${esc(y)}</th>${range.map(m=>cell(y,m)).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+function option(type,name,value,on,title,small){
+  return `<label class="opt"><input type="${type}" name="${name}" id="${name}_${esc(value)}" value="${esc(value)}"${on?" checked":""}><span>${title}${small?`<small>${small}</small>`:""}</span></label>`;
+}
+function preview(){
+  const s=sum, sep=SEP, mm="09", name=month(9,"long");
+  const shapes={"year/month name":`2021${sep}${mm} ${name}`,"year/month":`2021${sep}${mm}`,"year/year-month":`2021${sep}2021-${mm}`,"year":"2021"};
+  const rows=[...set.order,...GROUPS.filter(g=>!set.order.includes(g))];
+  side.innerHTML=`<fieldset><legend>${T("when")}</legend>${["auto","certain","custom"].map(m=>option("radio","mode",m,set.mode===m,T(m),T(m+"_s"))).join("")}
+    ${set.mode==="custom"?`<ul class="order">${rows.map((g,i)=>{const on=set.order.includes(g);return `<li><label><input type="checkbox" id="use_${g}" data-use="${g}"${on?" checked":""}> ${esc(L.g[g])}</label><button id="up_${g}" data-up="${g}" aria-label="${T("up")}: ${esc(L.g[g])}"${on&&i>0?"":" disabled"}>↑</button><button id="down_${g}" data-down="${g}" aria-label="${T("down")}: ${esc(L.g[g])}"${on&&i<set.order.length-1?"":" disabled"}>↓</button></li>`}).join("")}</ul>`:""}</fieldset>
+    <fieldset><legend>${T("what")}</legend>${option("radio","copy","0",!set.copy,T("move"),T("move_s"))}${option("radio","copy","1",set.copy,T("copy"),T("copy_s"))}</fieldset>
+    <fieldset><legend>${T("shape")}</legend>${Object.entries(shapes).map(([k,v])=>option("radio","layout",k,set.layout===k,esc(v))).join("")}</fieldset>
+    <fieldset>${option("checkbox","duplicates","1",set.duplicates,T("dup"),T(set.copy?"dup_copy_s":"dup_s"))}</fieldset>`;
+  if(!s.total&&!s.left&&!s.in_place){main.innerHTML=`<div><h1>${T("preview_0")}</h1><p>${T("preview_0s")}</p>${rest(s)}</div><div class="act"><button id="back">${T("back")}</button></div>`;return}
+  const warned=s.folders.filter(f=>Object.keys(f.warnings).length);
+  const n=s.total+s.extra-(set.copy?s.counts.duplicate:0);
+  main.innerHTML=`<div>${bad()}<h1>${T("preview",{n:s.total})}</h1>${s.extra?`<p class="soft">${T("extra",{n:s.extra})}</p>`:""}
+    ${sheet(s.months)}
+    <p class="key soft"><span style="--c:var(--blue)">${T("k_certain")}</span>${s.levels.estimated?`<span style="--c:var(--olive-pale)">${T("k_est")}</span>`:""}</p>
+    ${rest(s)}
+    ${warned.length?`<h2>${T("warn")}</h2>${warned.map(f=>Object.entries(f.warnings).map(([k,v])=>`<p class="note"><b>${esc(f.name||L.root)}</b><br>${esc(fill(L.w[k],{n:k==="folder_year"?String(v):v}))}<br><button class="link" data-goto="${esc(f.name)}">${T("fix")}</button></p>`).join("")).join("")}`:""}
+    <h2>${T("folders")}</h2><p class="soft">${T("folders_s")}</p>${s.folders.map(folder).join("")}</div>
+    <div class="act"><button class="go" id="run"${n?"":" disabled"}>${T(set.copy?"copy_n":"move_n",{n})}</button><button id="back">${T("back")}</button>${s.space?`<span class="${s.space.needed>s.space.free?"unknown":"soft"}">${T("space",{a:bytes(s.space.needed),b:bytes(s.space.free)})}</span>`:""}</div>`;
+}
+function rest(s){
+  const show=(k,t)=>s.counts[k]?`<li>${T(t,{n:s.counts[k]})} <button class="link" data-bucket="${k}">${T("show")}</button></li>`:"";
+  return `<ul class="rest">${show("undated","undated")}${show("duplicate",set.copy?"duplicate_copy":"duplicate")}${["in_place","left","cloud","packages","unreadable","sidecars","others"].filter(k=>s[k]).map(k=>`<li class="soft">${T(k,{n:s[k]})}</li>`).join("")}</ul>`;
+}
+function folder(f){
+  const has=GROUPS.filter(g=>f.examples.some(e=>e.dates[g]));
+  const choices=[["",L.as_set],...has.map(g=>[g,L.g[g]]),["undated",L.g.undated],["leave",L.leave]];
+  return `<details data-folder="${esc(f.name)}"${open.has(f.name)?" open":""}><summary><b>${esc(f.name||L.root)}</b> <span class="soft">${T("sum",{n:f.count})}${f.estimated?", "+T("est_n",{n:f.estimated}):""}${f.unknown?", "+T("unk_n",{n:f.unknown}):""}${f.override?", "+esc(L.g[f.override]||L.leave):""}${f.keep?", "+T("kept"):""}${f.cameras.some(c=>c.shift)?", "+T("clock_on"):""}</span>${Object.keys(f.warnings).length?` <span class="warn">${T("warn")}</span>`:""}</summary>
+    <div class="inner"><div class="scroll"><table class="data"><thead><tr><th>${T("file")}</th>${has.map(g=>`<th>${esc(L.g[g])}</th>`).join("")}</tr></thead><tbody>${f.examples.map(e=>`<tr><td class="file">${esc(e.name)}</td>${has.map(g=>`<td>${day(e.dates[g])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <p style="margin-top:.8rem"><label>${T("use")} <select data-override="${esc(f.name)}">${choices.map(([v,t])=>`<option value="${v}"${(f.override||"")===v?" selected":""}>${esc(t)}</option>`).join("")}</select></label></p>${f.name?together(f):""}${f.cameras.length?clock(f):""}</div></details>`;
+}
+function together(f){
+  const parts=f.name.split("/"), last=p=>p.slice(p.lastIndexOf("/")+1), h=f.home;
+  const all=parts.map((_,i)=>parts.slice(0,i+1).join("/")).reverse(), deep=p=>sum.folders.some(x=>x.name.startsWith(p+"/"));
+  return `<p><label>${T("together")}: <select data-keep="${esc(f.name)}" id="keep_${sum.folders.indexOf(f)}"><option value="">${T("keep_no")}</option>${all.map(p=>`<option value="${esc(p)}"${f.keep===p?" selected":""}>${T(deep(p)?"keep_sub":"keep_yes",{f:last(p)})}</option>`).join("")}</select></label></p>
+    ${f.keep&&f.override!=="leave"?`<p class="soft">${h?T("keep_to",{to:h.to.replaceAll("/",SEP)})+(h.months>1?" "+T("keep_span",{n:h.months,a:day(h.first),b:day(h.last)}):""):T("keep_undated")}</p>`:""}`;
+}
+function clock(f){
+  const n=sum.folders.indexOf(f), key=f.name+"|clock";
+  return `<details class="clock" data-folder="${esc(key)}"${open.has(key)?" open":""}><summary>${T("clock")}</summary><div class="inner"><p class="soft">${T("clock_s")}</p>${f.cameras.map((c,i)=>{
+    const d=Math.trunc(c.shift/1440), h=(c.shift-d*1440)/60, box=(id,v,t)=>`<label><input type="number" step="1" id="${id}_${n}_${i}" data-clock="${id}" data-camera="${esc(c.model)}" data-in="${esc(f.name)}" value="${v}"> ${T(t)}</label>`;
+    return `<div class="cam"><b>${esc(c.model||L.cam_0)}</b> <span class="soft">${T("cam_n",{n:c.count,a:day(c.first),b:day(c.last)})}</span><div class="shift">${box("days",d,"days")}${box("hours",h,"hours")}</div>${c.shift?`<div class="estimated">${T("cam_new",{a:day(moved(c.first,c.shift)),b:day(moved(c.last,c.shift))})}</div>`:""}</div>`}).join("")}</div></details>`;
+}
+const failures=(list,title)=>list.length?`<h2>${T(title,{n:list.length})}</h2><div class="scroll"><table class="data"><tbody>${list.slice(0,200).map(f=>`<tr><td class="file">${esc(f.path)}</td><td>${esc(L.why[f.why]||f.why)}</td></tr>`).join("")}</tbody></table></div>`:"";
+function finished(){
+  const r=result, u="undone" in r;
+  side.innerHTML=`<h2>${T("target_h")}</h2><p class="soft" style="overflow-wrap:anywhere">${esc(target)}</p><button id="open">${T("open")}</button>${u?"":` <p style="margin-top:.8rem"><button class="link" id="report">${T("report")}</button></p>`}`;
+  const head=u?r.undone?T("undone_h",{n:r.undone}):T("undone_0"):T(r.copy?"done_copy":"done_h",{n:r.done});
+  main.innerHTML=`<div><h1>${head}</h1>${r.stopped?`<p class="note">${esc(fill(L.stopped[r.stopped],{n:(r.open||0)+r.failed.length}))}</p>`:""}
+    ${u||r.stopped==="drive_gone"||!r.done?"":r.wrong.length?`<p class="note bad">${T("done_wrong",{n:r.wrong.length})}</p>`:`<p>${T("done_ok")}</p>`}
+    ${failures(r.failed,u?"failed_undo":"failed")}</div>
+    <div class="act"><button class="go" id="again">${T("again")}</button>${!u&&!r.copy&&r.done?`<button id="undo_now">${T("undo")}</button>`:""}</div>`;
+}
+function end(){side.innerHTML="";main.innerHTML=`<div><h1>Shutteryear</h1><p>${T(problem==="lost"?"lost":"bye")}</p></div>`}
+
+async function files(bucket){
+  const r=await api("files",{bucket}), dup=bucket==="duplicate";
+  const title=bucket==="undated"?L.g.undated:dup?L.dup:month(+bucket.slice(5),"long")+" "+bucket.slice(0,4);
+  box.innerHTML=`<div class="top"><h2>${esc(title)}</h2><button id="close">${T("close")}</button></div><div class="in">${r.total>r.files.length?`<p class="soft">${T("first",{n:r.files.length,all:r.total})}</p>`:""}<div class="scroll"><table class="data"><thead><tr><th>${T("file")}</th>${dup?`<th>${T("twin")}</th>`:`<th>${T("date")}</th><th>${T("from")}</th><th>${T("sure")}</th>`}<th>${T("goes")}</th></tr></thead><tbody>${r.files.map(f=>`<tr><td class="file">${esc(f.from)}</td>${dup?`<td class="file">${esc(f.twin)}</td>`:`<td>${day(f.date)}${f.was?`<br><small>${T("was",{d:day(f.was)})}</small>`:""}</td><td>${esc(f.source?L.g[GROUP_OF[f.source]||f.source]:"–")}</td><td class="${f.level}">${esc(L.lv[f.level])}</td>`}<td class="file">${dup&&set.copy?"–":esc(f.to)}</td></tr>`).join("")}</tbody></table></div></div>`;
+  box.showModal();
+}
+async function undo(run,n){
+  if(!confirm(fill(L.undo_q,{n})))return;
+  await work("undo",{target,run},r=>{result=r;view="result";draw()});
+}
+
+/* ---- events */
+document.addEventListener("click",async e=>{
+  if(e.target===box)return box.close();
+  const b=e.target.closest("button");if(!b)return;
+  const d=b.dataset;
+  if(d.lang){lang=d.lang;L=TEXT[lang];draw();if(view==="preview")plan();return}
+  if(d.bucket)return files(d.bucket);
+  if(d.goto!==undefined){
+    open.add(d.goto);open.add(d.goto+"|clock");draw();
+    const f=[...document.querySelectorAll("details[data-folder]")].find(x=>x.dataset.folder===d.goto);
+    if(f){f.scrollIntoView({block:"start"});f.querySelector("summary").focus({preventScroll:true})}
+    return}
+  if(d.undo){const r=check.history[+d.undo];return undo(r.run,r.count)}
+  if(d.up||d.down){const g=d.up||d.down,i=set.order.indexOf(g),j=i+(d.up?-1:1);[set.order[i],set.order[j]]=[set.order[j],set.order[i]];draw();return plan()}
+  switch(b.id){
+    case "pick_source":case "pick_target":{
+      const id=b.id.slice(5);b.disabled=true;
+      const r=await api("pick",{title:L[id],start:id==="source"?source:target||source});
+      b.disabled=false;
+      if(r.path){$("#"+id).value=r.path;typed(id,r.path)}
+      break}
+    case "scan":sum=null;set.overrides={};set.shifts={};set.keep=[];open.clear();work("scan",{source,target},()=>plan());break;
+    case "run":work("run",{},r=>{result=r;sum=null;view="result";draw()});break;
+    case "cancel":b.disabled=true;api("cancel");break;
+    case "back":case "again":sum=null;problem=null;view="start";await look();draw();break;
+    case "undo_now":undo(result.run,result.done);break;
+    case "open":api("open");break;
+    case "report":api("open",{reports:true});break;
+    case "close":box.close();break;
+    case "quit":{const r=await api("quit");if(!r.problem){view="end";problem=null;draw()}break}
+  }
+});
+let timer;
+function typed(id,value){
+  value=value.trim().replace(/^"(.*)"$/,"$1");
+  if(id==="target"){target=value;ownTarget=!!value}
+  else{
+    source=value;
+    if(!ownTarget){target=value?value.replace(/[\\/]+$/,"")+(value.includes("/")?"/":"\\")+L.sub:"";$("#target").value=target}
+  }
+  clearTimeout(timer);
+  timer=setTimeout(async()=>{await look();if(view==="start")hint()},250);
+}
+document.addEventListener("input",e=>{if(e.target.id==="source"||e.target.id==="target")typed(e.target.id,e.target.value)});
+document.addEventListener("change",e=>{
+  const t=e.target,d=t.dataset;
+  if(t.name==="mode")set.mode=t.value;
+  else if(t.name==="copy")set.copy=t.value==="1";
+  else if(t.name==="layout")set.layout=t.value;
+  else if(t.name==="duplicates")set.duplicates=t.checked;
+  else if(d.use)set.order=t.checked?[...set.order,d.use]:set.order.filter(g=>g!==d.use);
+  else if("override" in d){if(t.value)set.overrides[d.override]=t.value;else delete set.overrides[d.override]}
+  else if("keep" in d){
+    const f=d.keep, top=t.value, under=(a,b)=>a===b||a.startsWith(b+"/");
+    set.keep=set.keep.filter(k=>!under(f,k)&&!(top&&under(k,top)));
+    if(top)set.keep.push(top);
+  }
+  else if(d.clock){
+    const of=k=>Math.round(+t.closest(".shift").querySelector(`[data-clock=${k}]`).value)||0;
+    const min=of("days")*1440+of("hours")*60;
+    if(Math.abs(min)>100*365*1440)return draw();
+    (set.shifts[d.in]??={})[d.camera]=min;
+  }
+  else return;
+  plan();
+});
+document.addEventListener("toggle",e=>{const f=e.target.dataset;if(f&&"folder" in f)e.target.open?open.add(f.folder):open.delete(f.folder)},true);
+setInterval(()=>{if(view!=="end"&&view!=="work")api("status").catch(()=>{})},60000);
+draw();
+</script>
+</body>
+</html>
