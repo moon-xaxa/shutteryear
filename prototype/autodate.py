@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 
 DAY = dt.timedelta(days=1)
-CAPTURE = ("exif_original", "exif_digitized", "video_apple", "avi_header")
+CAPTURE = ("exif_original", "exif_digitized", "video_apple", "avi_header", "avchd")
 CLOCK = CAPTURE + ("video_header",)         # set by the clock of the camera
 NAMES = ("name", "name_unix", "name_messenger")
 VIDEO = (".mov", ".mp4", ".m4v", ".3gp", ".avi", ".mkv")
@@ -41,7 +41,10 @@ def parse(text):
     """Local time as shown on the device. UTC values are converted to the time zone of this computer."""
     d = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
     if d.tzinfo and text.endswith("Z"):
-        d = d.astimezone()
+        try:
+            d = d.astimezone()
+        except (OSError, OverflowError, ValueError):
+            pass                    # Windows knows no time zone before 1970 and after 3000, such dates are not used anyway
     return d.replace(tzinfo=None)
 
 
@@ -50,7 +53,8 @@ def plausible(d, now):
 
 
 def number_of(path):
-    m = re.match(r"(\D*?)(\d{3,5})(?:[-_ ]?\(?\d\)?)?$", path.rsplit("/", 1)[-1].rsplit(".", 1)[0])
+    # 100_0123: some cameras put the number of their folder in front
+    m = re.match(r"(\D*?|\d{3}_)(\d{3,5})(?:[-_ ]?\(?\d\)?)?$", path.rsplit("/", 1)[-1].rsplit(".", 1)[0])
     return (m[1].lower(), int(m[2])) if m else None
 
 

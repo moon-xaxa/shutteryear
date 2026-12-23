@@ -153,6 +153,28 @@ def avi(idit=None):
     return chunk(b"RIFF", b"AVI " + chunk(b"LIST", hdrl) + chunk(b"LIST", b"movi" + bytes(4)))
 
 
+def camcorder(local, step=192, split=False, bad=False):
+    """Transport stream of a camcorder: tables, then a video frame whose first part holds the recording time."""
+    digits = local.strftime("%Y%m%d%H%M%S")
+    if bad:
+        digits = "f" * 14
+    entries = b"\x13" + bytes(4) + b"\x18\x02" + bytes.fromhex(digits[:6]) + b"\x19" + bytes.fromhex(digits[6:]) + b"\xe0\x01\x08\x30\x01"
+    block = bytes.fromhex("17ee8c60f84d11d98cd60800200c9a66") + b"MDPM\x04" + entries
+    block = block.replace(b"\0\0\0", b"\0\0\3\0").replace(b"\0\0\1", b"\0\0\3\1")
+    frame = b"\0\0\1\xe0\0\0\x80\0\0" + b"\0\0\1\x09\x10" + b"\0\0\1\x06\x05" + bytes([len(block)])
+    frame += b"" if not split else b"\xff" * (184 - len(frame) - 30)         # the block continues in the next packet
+    frame += block + b"\x80" + b"\0\0\1\x65" + b"\xaa" * 400
+
+    def packet(pid, body, first=False):
+        fill = 184 - len(body)
+        field = b"" if not fill else bytes([fill - 1]) + (b"\0" + b"\xff" * (fill - 2) if fill > 1 else b"")
+        head = struct.pack(">BHB", 0x47, first << 14 | pid, 0x30 if fill else 0x10)
+        return bytes(step - 188) + head + field + body
+    parts = [frame[i:i + 184] for i in range(0, len(frame), 184)]
+    sound = packet(0x1100, b"\0\0\1\xbd" + b"\x55" * 180, True)
+    return packet(0, bytes(20), True) + sound + b"".join(packet(0x1011, x, i == 0) + sound for i, x in enumerate(parts))
+
+
 def ebml(kind, body):
     return kind + struct.pack(">Q", len(body) | 1 << 56) + body
 
@@ -219,6 +241,11 @@ def reader_files():
     add(r + "camera.avi", avi(b"SAT AUG 23 10:11:12 2009\n\0"), [("avi_header", U(2009, 8, 23, 10, 11, 12))])
     add(r + "camera iso.avi", avi(b"2009-08-23 10:11:12\0"), [("avi_header", U(2009, 8, 23, 10, 11, 12))])
     add(r + "no date.avi", avi())
+    add(r + "00001.MTS", camcorder(d), [("avchd", d)])
+    add(r + "00002.m2ts", camcorder(U(2010, 1, 1, 0, 0, 1), split=True), [("avchd", U(2010, 1, 1, 0, 0, 1))])
+    add(r + "00003.MTS", camcorder(U(2000, 10, 20, 0, 0, 0), step=188), [("avchd", U(2000, 10, 20))])
+    add(r + "00004.MTS", camcorder(d, bad=True))
+    add(r + "00005.MTS", b"G" + bytes(500))
     # File names. Day only: time 00:00:00. Unix times are UTC.
     for i, (name, dates) in enumerate({
         "IMG-20220819-WA0000.jpg": [("name_messenger", U(2022, 8, 19))],
@@ -331,6 +358,12 @@ def trap_files():
     series("traps/few files", "Phone A", 100, U(2021, 3, 1, 12), 6, 9, modified=lambda d: d)
     add("traps/few files/saved.jpg", photo(seed=240), modified=U(2021, 4, 2, 12))
     answers["traps/few files/saved.jpg"] = [None, None]
+    # Kodak and others: the number of the folder on the card, then the number of the picture.
+    series("traps/folder number", "Cam K", 100, U(2008, 6, 3, 12), 12, 2, prefix="100_", seed=90)
+    series("traps/folder number", "Cam K", 100, U(2009, 2, 3, 12), 12, 2, prefix="101_", seed=95)
+    for n, month in (("100_0105", "2008-06"), ("101_0105", "2009-02"), ("102_0105", None)):
+        add(f"traps/folder number/{n}.MOV", movie(None, seed=310 + int(n[:3])))
+        answers[f"traps/folder number/{n}.MOV"] = ["neighbours" if month else None, month]
     # Numbers far apart in time say nothing about the month.
     series("traps/wide gap", "Phone A", 100, U(2020, 1, 1, 12), 10, 1)
     series("traps/wide gap", "Phone A", 200, U(2021, 1, 5, 12), 10, 1, seed=80)

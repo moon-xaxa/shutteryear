@@ -183,7 +183,7 @@ def heif(h, size):
             elif kind2 == b"iloc":
                 places = locations(b)
         for i in ids:
-            if i in places:
+            if i in places and places[i][0] < size:
                 off, n = places[i]
                 h.seek(off)
                 b = h.read(min(n, LIMIT))
@@ -240,6 +240,8 @@ def video(h, size):
         return avi(h)
     if head[:4] == b"\x1a\x45\xdf\xa3":
         return matroska(h, size)
+    if head[:1] == b"G" or head[4:5] == b"G" and head[4:8] != b"GIF8":
+        return transport(h)
     apple, header = [], []
     for kind, a, e in atoms(h, 0, size):
         if kind != b"moov":
@@ -261,6 +263,37 @@ def video(h, size):
                         apple.append(("video_apple", b"%s%s:%s" % m.groups()))
         break
     return [(s, v.decode() if isinstance(v, bytes) else v) for s, v in apple + header]
+
+
+def transport(h):
+    """MTS/M2TS of camcorders (AVCHD): the video stream repeats a block with the local recording time in every key frame."""
+    for amount in (LIMIT, 8 * LIMIT):
+        h.seek(0)
+        b = h.read(amount)
+        found = next(((lead, step) for lead, step in ((4, 192), (0, 188)) if b[lead:lead + 1] == b[lead + step:lead + step + 1] == b"G"), None)
+        if not found:
+            return []
+        lead, step = found
+        streams = {}
+        for pos in range(lead, len(b) - 187, step):
+            if b[pos] != 0x47:
+                break
+            start = pos + 4 + (1 + b[pos + 4] if b[pos + 3] & 0x20 else 0)
+            if b[pos + 3] & 0x10:
+                streams.setdefault((b[pos + 1] & 0x1F) << 8 | b[pos + 2], bytearray()).extend(b[start:pos + 188])
+        for s in streams.values():
+            at = s.find(bytes.fromhex("17ee8c60f84d11d98cd60800200c9a66") + b"MDPM")
+            if at < 0 or len(s) < at + 21:
+                continue
+            s = bytes(s[at + 20:at + 1500]).replace(b"\0\0\3", b"\0\0")       # the video stream marks double zeros
+            tags = {s[i]: s[i + 1:i + 5].hex() for i in range(1, min(1 + 5 * s[0], len(s) - 4), 5)}
+            if 0x18 in tags and 0x19 in tags:                                 # digits are stored as they are read: 20 08 12 | 31 23 16 24
+                t = tags[0x18][2:] + tags[0x19]
+                d = make(t[:4], *(t[i:i + 2] for i in range(4, 14, 2))) if t.isdigit() else None
+                return [("avchd", d.isoformat())] if d else []
+        if len(b) < amount:
+            break
+    return []
 
 
 def avi(h):
@@ -338,6 +371,8 @@ def read(path):
                 model, dates = photo(h, size)
             elif ext.lower() in VIDEO:
                 dates = video(h, size)
-    except (struct.error, IndexError, ValueError):
-        pass                # damaged metadata: the file name can still help
+    except OSError:
+        raise
+    except Exception:       # damaged metadata of any kind must not stop the search, the file name can still help
+        pass
     return model, dates + name(stem)

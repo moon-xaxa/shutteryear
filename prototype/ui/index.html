@@ -189,7 +189,7 @@ de:{
 }};
 const $=s=>document.querySelector(s), side=$("#side"), main=$("#main"), box=$("#files");
 const GROUPS=["capture","video_header","name","messenger","neighbours","modified","created"];
-const GROUP_OF={exif_original:"capture",exif_digitized:"capture",video_apple:"capture",avi_header:"capture",name_unix:"name",name_messenger:"messenger"};
+const GROUP_OF={exif_original:"capture",exif_digitized:"capture",video_apple:"capture",avi_header:"capture",avchd:"capture",name_unix:"name",name_messenger:"messenger"};
 let lang=navigator.language.startsWith("de")?"de":"en", L=TEXT[lang];
 let view="start", source="", target="", ownTarget=false, check={problem:null,history:[]}, sum=null, result=null, problem=null, job=null, fresh=false, open=new Set();
 const set={mode:"auto",order:GROUPS.slice(0,6),overrides:{},shifts:{},keep:[],layout:"year/month name",copy:false,duplicates:true};

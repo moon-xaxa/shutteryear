@@ -523,6 +523,8 @@ def make_plan(scanned, settings, job, cache=None, now=None):
 
 def existing(path):
     while not os.path.isdir(long(path)):
+        if path == os.path.dirname(path):
+            raise Problem("target_missing")         # the drive is gone
         path = os.path.dirname(path)
     return long(path)
 
@@ -568,6 +570,18 @@ def keep_modified(path, mtime):
             pass
 
 
+def settle(path):
+    """After a power cut the new name must still be there before the original may go. Not every drive supports this."""
+    try:
+        h = os.open(path, os.O_RDWR) if os.name == "nt" else os.open(os.path.dirname(path), os.O_RDONLY)
+        try:
+            os.fsync(h)
+        finally:
+            os.close(h)
+    except OSError:
+        pass
+
+
 def discard(path):
     """Removes a copy made by this program."""
     if os.path.lexists(path):
@@ -599,6 +613,7 @@ def copy_checked(a, b, job):
             os.chflags(part, 0)             # "Locked" on a Mac: the copy could not get its real name
         keep_created(a, part)
         rename(part, b)
+        settle(b)
     except BaseException as x:
         try:
             discard(part)                   # only the unfinished copy, the original is untouched
@@ -655,9 +670,17 @@ def reason(e):
 class Journal:
     def __init__(self, folder):
         self.path = os.path.join(folder, "journal.jsonl")
+        half = False
+        if os.path.exists(self.path) and os.path.getsize(self.path):
+            with open(self.path, "rb") as h:
+                h.seek(-1, 2)
+                half = h.read() != b"\n"
         self.h = open(self.path, "a", encoding="utf-8", newline="\n")
+        if half:
+            self.h.write("\n")              # a crash left half a line, the next one must not be glued to it
 
     def write(self, *lines, safe=False):
+        # Plain ASCII: some old file names cannot be written as UTF-8.
         self.h.write("".join(json.dumps(line) + "\n" for line in lines))
         self.h.flush()
         if safe:
@@ -671,6 +694,8 @@ def make_folder(path, target, journal):
     """Creates missing folders and notes them, so that undo can remove them again if they are empty."""
     missing = []
     while not os.path.isdir(path):
+        if path == os.path.dirname(path):
+            raise FileNotFoundError(errno.ENOENT, "drive is gone", path)
         missing.append(path)
         path = os.path.dirname(path)
     for p in reversed(missing):
@@ -712,13 +737,15 @@ def run(plan, settings, job):
                         make_folder(os.path.dirname(b), settings.target, journal)
                         journal.write({"do": i})
                         (copy_checked if settings.copy else transfer)(a, b, job)
-                        journal.write({"done": i, "mtime": os.stat(b).st_mtime_ns})
                         results[i] = "done"
+                        journal.write({"done": i, "mtime": os.stat(b).st_mtime_ns})
                 except OSError as e:
-                    results[i] = reason(e)
+                    why = reason(e)
+                    if results.get(i) != "done":        # the file can be at its place although the journal is full
+                        results[i] = why
                     if not os.path.isdir(long(settings.source)) or not os.path.isdir(folder):
                         stopped = "drive_gone"
-                    elif results[i] == "disk_full":
+                    elif why == "disk_full":
                         stopped = "disk_full"
                     elif results[i] == "locked" and attempt < 2:
                         again.append(i)
@@ -734,6 +761,8 @@ def run(plan, settings, job):
             time.sleep(RETRY_WAIT)
     except Cancelled:
         stopped = "cancelled"
+    except OSError as e:                    # the journal itself cannot be written: do not go on without it
+        stopped = "disk_full" if reason(e) == "disk_full" else "drive_gone"
     job.cancelled = False
     try:
         checked = [] if stopped == "drive_gone" else verify(moves, results, settings, job)
@@ -781,7 +810,7 @@ def write_report(folder, everything, moves, results):
 
 def load(folder):
     r = {"plan": {}, "do": set(), "done": {}, "undone": set(), "failed": set(), "folders": [], "end": None, "start": None, "copy": False, "source": None}
-    with open(os.path.join(folder, "journal.jsonl"), encoding="utf-8") as h:
+    with open(os.path.join(folder, "journal.jsonl"), encoding="utf-8", errors="replace") as h:
         for line in h:
             try:
                 x = json.loads(line)
@@ -846,6 +875,8 @@ def undo(target, name, job):
                 job.check()
                 if i not in r["done"] and os.path.isfile(a) and os.path.lexists(b + PART):
                     discard(b + PART)       # unfinished copy from the crash, the original is still there
+                if i in r["do"] and i not in r["done"] and not os.path.lexists(a) and not os.path.lexists(b) and os.path.isfile(b + PART):
+                    b += PART               # power cut: the original was already removed, so this copy was checked and complete
                 if os.path.lexists(a):
                     why = "name_taken" if i in r["done"] else "both" if i in r["do"] and os.path.lexists(b) else None
                 elif not os.path.lexists(b):

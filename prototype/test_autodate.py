@@ -51,6 +51,9 @@ class Traps(unittest.TestCase):
         f = {"a/x.jpg": {"modified": "2023-05-12T20:00:00Z", "model": None, "dates": [["exif_original", d]]}
              for d in ("2093-01-01T10:00:00",)}
         self.assertEqual(autodate.decide(f, NOW)[0]["a/x.jpg"].level, "unknown")
+        for d in ("1601-01-01T00:00:00Z", "1969-12-31T10:00:00Z", "5000-01-01T00:00:00Z", "9999-12-31T23:59:59Z", "0001-01-01T00:00:00Z"):
+            f["a/x.jpg"].update(modified=d, dates=[["video_header", d]])
+            self.assertEqual(autodate.decide(f, NOW)[0]["a/x.jpg"].level, "unknown", d)
         f["a/x.jpg"]["dates"] = [["exif_original", "2000-01-01T00:00:00"], ["name", "2021-05-03T00:00:00"]]
         self.assertEqual(autodate.decide(f, NOW)[0]["a/x.jpg"].source, "name")
 

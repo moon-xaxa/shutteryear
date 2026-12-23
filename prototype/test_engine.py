@@ -157,6 +157,20 @@ class Plan(Case):
         self.put("2020/a.jpg", one, self.target)
         self.assertEqual(self.goals(self.plan(layout="year")), {"a.jpg": "Duplicates/a.jpg"})
 
+    def test_strange_change_dates(self):
+        """Dates before 1970 or far in the future must not stop the preview."""
+        self.put("a.jpg", jpg("2021:03:05 10:00:00"))
+        for n, t in (("b.jpg", -10**9), ("c.jpg", 95 * 10**9)):
+            try:
+                os.utime(self.put(n, jpg(extra=n.encode())), (t, t))
+            except (OSError, OverflowError):
+                pass                                    # not every drive can store them
+        goals = self.goals(self.plan(layout="year", mode="custom", order=["capture", "modified"]))
+        self.assertEqual(goals["a.jpg"], "2021/a.jpg")
+        plan = self.plan(layout="year")
+        self.assertEqual(self.goals(plan), {"a.jpg": "2021/a.jpg", "b.jpg": "Undated/b.jpg", "c.jpg": "Undated/c.jpg"})
+        engine.summary(plan, self.scanned)
+
     def test_folders_that_differ_only_in_case(self):
         """Two folders on Linux become one on an USB stick. The files must get different names."""
         real = engine.scan(self.source, self.target, Job())
@@ -527,6 +541,31 @@ class Run(Case):
             u = engine.undo(self.target, engine.history(self.target)[0]["run"], Job())
         self.assertEqual(([f["why"] for f in u["failed"]], self.tree()), (["both"], before))
 
+    def test_power_cut_before_the_copy_got_its_name(self):
+        """The original is gone and the checked copy still has its temporary name: undo must find it."""
+        before = self.fill()
+        plan, r = self.sort()
+        journal = engine.join(self.target, f"{engine.REPORTS}/{r['run']}/journal.jsonl")
+        with open(journal, encoding="utf-8") as h:
+            lines = h.read().splitlines()
+        last = json.loads(next(x for x in reversed(lines) if x.startswith('{"do"')))["do"]
+        lines = lines[:lines.index(json.dumps({"do": last})) + 1]
+        with open(journal, "wb") as h:                  # ends in the middle of a letter
+            h.write("\n".join(lines).encode() + b'\n{"folder": "2021/03 M\xc3')
+        b = engine.join(self.target, plan["moves"][last]["to"])
+        os.rename(b, b + engine.PART)
+        run = engine.history(self.target)[0]
+        u = engine.undo(self.target, run["run"], Job())
+        self.assertEqual((u["undone"], u["failed"], self.tree()), (15, [], before))
+        u = engine.undo(self.target, run["run"], Job())
+        self.assertEqual((u["undone"], u["failed"]), (0, []), "every line of the first undo must be readable")
+
+    def test_drive_disappears_between_two_files(self):
+        gone = os.path.join("Q:\\" if os.name == "nt" else "/", "gone", "x")
+        with mock.patch.object(engine.os.path, "isdir", return_value=False):
+            self.assertRaises(OSError, engine.make_folder, gone, self.target, mock.Mock())
+            self.assertRaises(Problem, engine.existing, gone)
+
     def test_two_drives_that_look_like_one(self):
         import errno
         before = self.fill()
@@ -541,6 +580,23 @@ class Run(Case):
             self.assertEqual((r["done"], r["failed"], r["wrong"]), (15, [], []))
             self.assertEqual(engine.undo(self.target, r["run"], Job())["undone"], 15)
         self.assertEqual(self.tree(), before)
+
+    def test_journal_cannot_be_written(self):
+        """The drive is full after a file was moved: stop, and undo still knows everything."""
+        before = self.fill()
+        for word, done in (("do", 3), ("done", 4)):
+            real = engine.Journal.write
+
+            def write(j, *lines, safe=False):
+                if lines[0].get(word) == 3:
+                    raise OSError(28, "full")
+                real(j, *lines, safe=safe)
+            plan = self.plan()
+            with mock.patch.object(engine.Journal, "write", write):
+                r = engine.run(plan, self.s, Job())
+            self.assertEqual((r["stopped"], r["done"], r["wrong"]), ("disk_full", done, []))
+            self.assertEqual(engine.undo(self.target, r["run"], Job())["undone"], done)
+            self.assertEqual(self.tree(), before)
 
     def test_cleaning_up_fails_too(self):
         """The first error counts, not the one while removing the unfinished copy."""

@@ -65,7 +65,7 @@ You can also:
 | RAW | DNG, CR2, CR3, NEF, NRW, ARW, RAF, ORF, ORI, RW2, RWL, PEF, SRW, 3FR, GPR |
 | Videos | MOV, MP4, M4V, 3GP, AVI, MKV, WebM, MTS, M2TS, MPG, WMV |
 
-For MTS, M2TS, MPG, WMV, GIF and BMP, Shutteryear cannot read a date from the file itself. It uses the file name, the change date or the neighbouring numbers instead.
+MTS and M2TS videos of AVCHD camcorders carry the recording date in the picture stream, and Shutteryear reads it there. For MPG, WMV, GIF and BMP, Shutteryear cannot read a date from the file itself. It uses the file name, the change date or the neighbouring numbers instead.
 
 ## Windows Smart App Control
 

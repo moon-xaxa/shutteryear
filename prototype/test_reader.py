@@ -40,6 +40,18 @@ class Reader(unittest.TestCase):
                             h.write(bad)
                         reader.read(p)
 
+    def test_no_error_in_metadata_stops_the_search(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "IMG_20220619_144208.jpg")
+            with open(p, "wb") as h:
+                h.write(b"x")
+            for error in (OverflowError, RecursionError, KeyError, MemoryError):
+                with mock.patch.object(reader, "photo", side_effect=error):
+                    self.assertEqual(reader.read(p)[1], [("name", "2022-06-19T14:42:08")])
+            with mock.patch.object(reader, "photo", side_effect=PermissionError):
+                self.assertRaises(OSError, reader.read, p)
+
 
 if __name__ == "__main__":
     unittest.main()
