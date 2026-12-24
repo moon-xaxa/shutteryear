@@ -45,3 +45,27 @@ jobs:
           hdiutil attach "$RUNNER_TEMP/stick.dmg"
           python -X utf8 test_drives.py /Volumes/STICK
         if: ${{ !cancelled() && runner.os == 'macOS' }}
+
+  rust:
+    name: Rust, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: python -m pip install pillow        # the tests create their files with Python
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update && rustup default stable
+        shell: bash
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets -- -D warnings
+        if: ${{ !cancelled() }}
+      - run: cargo fmt --check
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
