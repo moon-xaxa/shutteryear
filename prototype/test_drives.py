@@ -99,9 +99,12 @@ class ThereAndBack(test_engine.Run):
     def test_killed_process(self):
         before = self.large()
         states = set()
-        for wait in (0.0, 0.1, 0.25, 0.4, 0.6, 0.9, 1.3, 1.8):
+        big = os.path.join(self.source, "big")
+        for gone, wait in ((0, 0.0), (0, 0.1), (1, 0.0), (1, 0.05), (2, 0.0), (2, 0.1), (3, 0.0), (3, 0.05)):      # not by time alone: drives differ
             p = subprocess.Popen([sys.executable, "-B", "-c", CHILD, self.source, self.target], cwd=HERE, stdout=subprocess.PIPE)
             p.stdout.readline()
+            while p.poll() is None and os.path.isdir(big) and len(os.listdir(big)) > 4 - gone:
+                time.sleep(0.002)
             time.sleep(wait)
             p.kill()
             p.communicate()
@@ -112,9 +115,9 @@ class ThereAndBack(test_engine.Run):
                 for f in u["failed"]:           # killed between copy and removal: both exist, the original counts
                     self.assertEqual(f["why"], "both")
                     os.remove(engine.join(self.target, f["path"]))
-            self.assertEqual(self.tree(), before, wait)
-            self.assertEqual(self.tree(self.target), {}, wait)
-        self.assertGreater(len(states), 1, "the kill never hit the middle of the work")
+            self.assertEqual(self.tree(), before, (gone, wait))
+            self.assertEqual(self.tree(self.target), {}, (gone, wait))
+        self.assertGreater(len(states), 2, "the kill never hit the middle of the work")
 
 
 class BackAndThere(ThereAndBack):

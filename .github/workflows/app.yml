@@ -54,7 +54,7 @@ jobs:
 
       - name: Install and use it (Windows)
         run: |
-          @("create vdisk file=$env:RUNNER_TEMP\stick.vhdx maximum=2048 type=expandable", "attach vdisk", "create partition primary",
+          @("create vdisk file=$env:RUNNER_TEMP\stick.vhdx maximum=6144 type=expandable", "attach vdisk", "create partition primary",
             "format fs=exfat quick label=STICK", "assign letter=S") | Set-Content stick.txt
           diskpart /s stick.txt
           python -m pip install pillow

@@ -41,8 +41,7 @@ jobs:
       - run: python -X utf8 test_drives.py /dev/shm
         if: ${{ !cancelled() && runner.os == 'Linux' }}
       - run: |
-          hdiutil create -size 2g -fs ExFAT -volname STICK "$RUNNER_TEMP/stick.dmg"
-          hdiutil attach "$RUNNER_TEMP/stick.dmg"
+          diskutil eraseVolume ExFAT STICK $(hdiutil attach -nomount ram://4194304)
           python -X utf8 test_drives.py /Volumes/STICK
         if: ${{ !cancelled() && runner.os == 'macOS' }}
 

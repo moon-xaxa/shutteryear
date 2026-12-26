@@ -67,7 +67,6 @@ class Window:
 
     def picture(self, name):
         if self.pictures:
-            time.sleep(1.5)             # the colours of the months appear slowly
             with open(os.path.join(self.pictures, name + ".png"), "wb") as h:
                 h.write(base64.b64decode(ask("GET", self.s + "/screenshot")))
 
@@ -143,7 +142,8 @@ def main(program, drive, pictures=None):
         for i in range(1, 41):
             with open(f"{source}/Trip/IMG_{i:04}.jpg", "wb") as h:
                 h.write(jpg(f"20{19 + i % 3}:{i // 3 % 12 + 1:02}:05 10:00:00", bytes([i])))
-        for n in ("no date <b>.jpg", "IMG-20210506-WA0001.jpg"):
+        odd = "no date &lt;b.jpg" if WINDOWS else "no date <b>.jpg"          # must not be read as HTML
+        for n in (odd, "IMG-20210506-WA0001.jpg"):
             with open(f"{source}/Trip/{n}", "wb") as h:
                 h.write(jpg(extra=n.encode()))
         before = tree(source)
@@ -171,10 +171,11 @@ def main(program, drive, pictures=None):
         assert w.js("return document.querySelectorAll('.years td button').length") > 30
         # Colours of the months come from style attributes, which a wrong security rule would block.
         assert len(set(w.js("return [...document.querySelectorAll('.years td button')].map(b => getComputedStyle(b).backgroundColor)"))) > 1
+        time.sleep(1.5 if pictures else 0)      # the colours of the months appear slowly
         w.picture("2 preview")
         w.click("[data-bucket=undated]")
         w.wait("document.querySelector('#files').open")
-        assert "no date <b>.jpg" in w.js("return document.querySelector('#files').innerText")
+        assert odd in w.js("return document.querySelector('#files').innerText")
         w.picture("3 files")
         w.click("#close")
         assert tree(source) == before, "a preview must not move anything"
@@ -199,9 +200,9 @@ def main(program, drive, pictures=None):
         # Close in the middle of the work, between two drives.
         large, out = os.path.join(t, "large"), os.path.join(t2, "out")
         os.mkdir(large)
-        for i in range(1, 13):
+        for i in range(24):
             with open(f"{large}/IMG_{i:04}.jpg", "wb") as h:
-                h.write(jpg(f"2021:{i:02}:05 10:00:00", os.urandom(1 << 20) * 60))
+                h.write(jpg(f"2021:{i % 12 + 1:02}:05 10:00:00", os.urandom(1 << 20) * 60))
         before = tree(large)
         w.click("#again")
         w.wait("document.querySelector('#source')")
@@ -224,10 +225,10 @@ def main(program, drive, pictures=None):
         else:
             raise AssertionError("the program did not end")
         moved = tree(out)
-        assert 0 < len(moved) < 12, f"{len(moved)} moved"
+        assert 0 < len(moved) < 24, f"{len(moved)} moved"
         assert sorted(s for _, s in tree(large) + moved) == sorted(s for _, s in before)
         assert not [p for p, _ in moved if p.endswith("-part")], moved
-        print("closed after", len(moved), "of 12 files, nothing lost")
+        print("closed after", len(moved), "of 24 files, nothing lost")
 
         # After a restart the interrupted sorting can be undone.
         try:
