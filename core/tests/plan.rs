@@ -7,7 +7,7 @@ use serde_json::json;
 use shutteryear_core::automatic::{FileInfo, Level};
 use shutteryear_core::disk::Real;
 use shutteryear_core::job::{Fail, Problem};
-use shutteryear_core::paths::{below, check_folders, same};
+use shutteryear_core::paths::{below, check_folders, key, same};
 use shutteryear_core::plan::{Cache, Goal, Group, Language, Layout, Mode, Override, Settings, make_plan};
 use shutteryear_core::scan::{Scan, ScannedFile};
 use shutteryear_core::summary::{Bucket, listing, summary};
@@ -124,7 +124,8 @@ fn names_differ_only_in_case_or_umlaut_form() {
     c.put("a/Bär.jpg", &jpg(MARCH, b"1"));
     c.put("b/BA\u{308}R.JPG", &jpg(MARCH, b"2"));
     let plan = c.plan();
-    assert_eq!(goals(&plan).into_values().collect::<Vec<_>>(), ["2021/Bär.jpg", "2021/BA\u{308}R (2).JPG"]);
+    // Some drives of a Mac change the form of the umlaut themselves.
+    assert_eq!(goals(&plan).into_values().map(key).collect::<Vec<_>>(), ["2021/bär.jpg", "2021/bär (2).jpg"]);
 }
 
 #[test]

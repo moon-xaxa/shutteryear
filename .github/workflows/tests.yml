@@ -66,29 +66,31 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update && rustup default stable
         shell: bash
       - run: cargo test --locked
-      # The same tests between two real drives, there and back
-      - run: |
-          SHUTTERYEAR_TARGET_DRIVE=/dev/shm cargo test --locked --test plan --test run
-          SHUTTERYEAR_SOURCE_DRIVE=/dev/shm cargo test --locked --test plan --test run
+      # A second drive: memory disk on Linux, exFAT like on a USB stick on macOS and Windows
+      - run: echo "DRIVE=/dev/shm" >> "$GITHUB_ENV"
         if: ${{ !cancelled() && runner.os == 'Linux' }}
       - run: |
-          hdiutil create -size 2g -fs ExFAT -volname STICK "$RUNNER_TEMP/stick.dmg"
-          hdiutil attach "$RUNNER_TEMP/stick.dmg"
-          SHUTTERYEAR_TARGET_DRIVE=/Volumes/STICK cargo test --locked --test plan --test run -- --test-threads 2
-          SHUTTERYEAR_SOURCE_DRIVE=/Volumes/STICK cargo test --locked --test plan --test run -- --test-threads 2
+          diskutil eraseVolume ExFAT STICK $(hdiutil attach -nomount ram://4194304)
+          echo "DRIVE=/Volumes/STICK" >> "$GITHUB_ENV"
         if: ${{ !cancelled() && runner.os == 'macOS' }}
       - run: |
           @("create vdisk file=$env:RUNNER_TEMP\stick.vhdx maximum=2048 type=expandable", "attach vdisk", "create partition primary",
             "format fs=exfat quick label=STICK", "assign letter=S") | Set-Content stick.txt
           diskpart /s stick.txt
-          $env:SHUTTERYEAR_TARGET_DRIVE = "S:\"
-          cargo test --locked --test plan --test run -- --test-threads 2
-          if ($LASTEXITCODE) { exit 1 }
-          $env:SHUTTERYEAR_TARGET_DRIVE = $null
-          $env:SHUTTERYEAR_SOURCE_DRIVE = "S:\"
-          cargo test --locked --test plan --test run -- --test-threads 2
+          "DRIVE=S:\" >> $env:GITHUB_ENV
         shell: pwsh
         if: ${{ !cancelled() && runner.os == 'Windows' }}
+      # The same tests between the two drives, there and back at the same time
+      - run: |
+          SHUTTERYEAR_TARGET_DRIVE="$DRIVE" cargo test --locked --test plan --test run > there.txt 2>&1 & there=$!
+          SHUTTERYEAR_SOURCE_DRIVE="$DRIVE" cargo test --locked --test plan --test run > back.txt 2>&1 & back=$!
+          failed=0
+          wait $there || failed=1
+          wait $back || failed=1
+          cat there.txt back.txt
+          exit $failed
+        shell: bash
+        if: ${{ !cancelled() }}
       - run: cargo clippy --locked --all-targets -- -D warnings
         if: ${{ !cancelled() }}
       - run: cargo fmt --check
