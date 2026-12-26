@@ -89,7 +89,7 @@ impl Warnings {
 }
 
 /// Set by the camera at the moment of the recording.
-fn is_capture(source: Source) -> bool {
+pub fn is_capture(source: Source) -> bool {
     use Source::*;
     matches!(source, ExifOriginal | ExifDigitized | VideoApple | AviHeader | Avchd)
 }
@@ -325,11 +325,27 @@ impl<'a> Folder<'a> {
         if let Some(d) = first(Source::NameMessenger) {
             return from_file(d, Level::Estimated);
         }
-        if self.trust_modified && plausible(e.modified, self.now) {
-            return Some(Choice { time: e.modified, origin: Origin::Modified, level: Level::Estimated });
+        if self.trust_modified
+            && let Some(time) = self.modified(file)
+        {
+            return Some(Choice { time, origin: Origin::Modified, level: Level::Estimated });
         }
         let time = self.from_neighbours(file)?;
         Some(Choice { time, origin: Origin::Neighbours, level: Level::Estimated })
+    }
+
+    /// First date from one of these sources, in reading order.
+    pub fn first(&self, file: usize, wanted: impl Fn(Source) -> bool) -> Option<Time> {
+        self.entries[file].dates.iter().find(|d| wanted(d.source)).map(|d| d.time)
+    }
+
+    /// Change date, None if it is impossible.
+    pub fn modified(&self, file: usize) -> Option<Time> {
+        Some(self.entries[file].modified).filter(|t| plausible(*t, self.now))
+    }
+
+    pub fn has_capture(&self, file: usize) -> bool {
+        self.entries[file].capture.is_some()
     }
 
     /// The date in the file, if this date is the result of a corrected camera clock.

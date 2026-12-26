@@ -313,6 +313,14 @@ def digest(path, job, small=False):
     return h.digest()
 
 
+def same_content(path, goal, settings, job):
+    """Is this file already in the folder where it should go?"""
+    try:
+        return digest(join(settings.source, path), job) == digest(join(settings.target, goal + "/" + path.rpartition("/")[2]), job)
+    except OSError:
+        return False
+
+
 def visible(path):
     try:
         s = os.lstat(path)
@@ -481,8 +489,9 @@ def make_plan(scanned, settings, job, cache=None, now=None):
         month = (home["date"] if home else choice.date).strftime("%Y-%m") if kind == "dated" else None
         if home:
             goal = home["to"] + source_folder[len(top):]
-            if settings.copy and all(any(key(t) == key(goal + "/" + split(p)[1] + split(p)[2]) for t in there.get(p, ()))
-                                     for p in paths if split(p)[2].lower() not in reader.SIDECAR):
+            media = [p for p in paths if split(p)[2].lower() not in reader.SIDECAR]
+            if settings.copy and (all(any(key(t) == key(goal + "/" + split(p)[1] + split(p)[2]) for t in there.get(p, ())) for p in media)
+                                  if media else all(same_content(p, goal, settings, job) for p in paths)):
                 kind, twins[i] = "duplicate", goal + "/" + "".join(split(paths[0])[1:])     # already copied earlier
         elif kind == "dated":
             goal = month_folder(choice.date, settings.layout, settings.language)

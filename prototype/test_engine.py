@@ -301,11 +301,13 @@ class Plan(Case):
         self.assertEqual(self.sort(**kw)[1]["done"], 2)
         self.assertEqual(self.sort(**kw)[1]["done"], 0, "a second run has nothing to do")
         self.put("Party/3.jpg", jpg("2021:05:01 02:00:00", b"3"))
-        self.assertEqual(self.sort(**kw)[1]["done"], 1)
-        self.assertEqual(set(self.tree(self.target)), {f"2021/05/Party/{n}.jpg" for n in "123"})
+        self.put("Party/alone.aae", b"x")
+        self.assertEqual(self.sort(**kw)[1]["done"], 2)
+        self.assertEqual(self.sort(**kw)[1]["done"], 0, "also not for a sidecar without a photo")
+        self.assertEqual(set(self.tree(self.target)), {f"2021/05/Party/{n}" for n in ("1.jpg", "2.jpg", "3.jpg", "alone.aae")})
         self.source = os.path.join(self.target, "2021")
         plan = self.plan(layout="year/month", keep=["05/Party"])
-        self.assertEqual((plan["moves"], plan["in_place"]), ([], 3))
+        self.assertEqual((plan["moves"], plan["in_place"]), ([], 4))
 
     def test_what_is_skipped(self):
         self.put("a.jpg", jpg())

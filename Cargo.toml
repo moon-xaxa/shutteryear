@@ -1,3 +1,7 @@
 [workspace]
 members = ["core"]
 resolver = "3"
+
+# Checksums are unbearably slow without this, also in the tests.
+[profile.dev.package."*"]
+opt-level = 3

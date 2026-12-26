@@ -53,7 +53,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        # Two kinds of Macs: the ones with an Apple chip are often all in use.
+        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-latest]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -65,6 +66,17 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update && rustup default stable
         shell: bash
       - run: cargo test --locked
+      # The same tests between two real drives, there and back
+      - run: |
+          SHUTTERYEAR_TARGET_DRIVE=/dev/shm cargo test --locked --test plan --test run
+          SHUTTERYEAR_SOURCE_DRIVE=/dev/shm cargo test --locked --test plan --test run
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+      - run: |
+          hdiutil create -size 2g -fs ExFAT -volname STICK "$RUNNER_TEMP/stick.dmg"
+          hdiutil attach "$RUNNER_TEMP/stick.dmg"
+          SHUTTERYEAR_TARGET_DRIVE=/Volumes/STICK cargo test --locked --test plan --test run -- --test-threads 2
+          SHUTTERYEAR_SOURCE_DRIVE=/Volumes/STICK cargo test --locked --test plan --test run -- --test-threads 2
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
       - run: cargo clippy --locked --all-targets -- -D warnings
         if: ${{ !cancelled() }}
       - run: cargo fmt --check
