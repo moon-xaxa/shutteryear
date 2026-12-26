@@ -239,9 +239,13 @@ impl Drop for Case {
 }
 
 pub fn set_modified(path: &Path, ns: i64) {
+    try_set_modified(path, ns).unwrap();
+}
+
+pub fn try_set_modified(path: &Path, ns: i64) -> io::Result<()> {
     let distance = Duration::from_nanos(ns.unsigned_abs());
     let date = if ns < 0 { UNIX_EPOCH - distance } else { UNIX_EPOCH + distance };
-    File::options().write(true).open(path).unwrap().set_times(FileTimes::new().set_modified(date)).unwrap();
+    File::options().write(true).open(path)?.set_times(FileTimes::new().set_modified(date))
 }
 
 pub fn modified(path: &Path) -> i64 {
