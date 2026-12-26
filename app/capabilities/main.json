@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "The interface may only receive messages and use the requests of this program.",
+  "windows": ["main"],
+  "permissions": ["core:event:allow-listen"]
+}

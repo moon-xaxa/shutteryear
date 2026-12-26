@@ -1,0 +1,101 @@
+name: Program
+
+# Builds the program with its own window, installs it and uses it. The results are under "Artifacts" of a run.
+on:
+  push:
+    paths: ["app/**", "core/**", "prototype/ui/**", "prototype/test_engine.py", "Cargo.*", ".github/workflows/app.yml"]
+  pull_request:
+    paths: ["app/**", "core/**", "prototype/ui/**", "prototype/test_engine.py", "Cargo.*", ".github/workflows/app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: program-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  program:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, build: "--bundles nsis" }
+          # One program for both kinds of Macs
+          - { name: macOS, os: macos-15-intel, build: "--bundles dmg --target universal-apple-darwin" }
+          - { name: Linux, os: ubuntu-24.04, build: "--bundles deb,appimage" }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libssl-dev webkit2gtk-driver xvfb xdotool dbus-x11 python3-gi gir1.2-gtk-3.0 python3-xlib python3-pil
+        if: runner.os == 'Linux'
+      - run: rustup toolchain install stable --profile minimal --component clippy --no-self-update && rustup default stable
+        shell: bash
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+        if: runner.os == 'macOS'
+      - run: npx --yes @tauri-apps/cli@2.13.1 build ${{ matrix.build }} -- --locked
+        working-directory: app
+        shell: bash
+      - run: mkdir packages pictures && find target -path '*/bundle/*' -type f \( -name '*-setup.exe' -o -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' \) -exec cp {} packages/ \; && ls -l packages
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Shutteryear ${{ matrix.name }}
+          path: packages
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Install and use it (Windows)
+        run: |
+          @("create vdisk file=$env:RUNNER_TEMP\stick.vhdx maximum=2048 type=expandable", "attach vdisk", "create partition primary",
+            "format fs=exfat quick label=STICK", "assign letter=S") | Set-Content stick.txt
+          diskpart /s stick.txt
+          python -m pip install pillow
+          $setup = (Get-ChildItem packages\*-setup.exe).FullName
+          Start-Process $setup /S -Wait
+          $folder = "$env:LOCALAPPDATA\Shutteryear"
+          Get-ChildItem $folder
+          python -X utf8 app/test_window.py "$folder\shutteryear.exe" S:\ pictures
+          if ($LASTEXITCODE) { exit 1 }
+          Start-Process "$folder\uninstall.exe" /S -Wait
+          Start-Sleep 5
+          if (Test-Path "$folder\shutteryear.exe") { throw "still installed" }
+        shell: pwsh
+        if: runner.os == 'Windows'
+      - name: Install and use it (Linux)
+        run: |
+          sudo apt-get install -y ./packages/*.deb
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" /usr/bin/python3 app/test_window.py /usr/bin/shutteryear /dev/shm pictures
+          chmod +x packages/*.AppImage
+          code=0
+          APPIMAGE_EXTRACT_AND_RUN=1 dbus-run-session -- xvfb-run -a timeout 15 ./packages/*.AppImage || code=$?
+          test $code = 124      # still running after 15 seconds
+        if: runner.os == 'Linux'
+      - name: Install and start it (macOS)
+        run: |
+          hdiutil attach packages/*.dmg -mountpoint /tmp/dmg
+          cp -R /tmp/dmg/Shutteryear.app /Applications/
+          codesign --verify --deep --strict /Applications/Shutteryear.app
+          lipo -archs /Applications/Shutteryear.app/Contents/MacOS/shutteryear
+          open /Applications/Shutteryear.app
+          sleep 10
+          screencapture -x pictures/start.png || true
+          pgrep -x shutteryear
+          osascript -e 'quit app "Shutteryear"' || pkill -x shutteryear
+        if: runner.os == 'macOS'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Pictures ${{ matrix.name }}
+          path: pictures
+          if-no-files-found: ignore
+          retention-days: 7
+        if: ${{ !cancelled() }}
+      - run: cargo clippy --locked --all-targets -p shutteryear -- -D warnings
+        if: ${{ !cancelled() }}

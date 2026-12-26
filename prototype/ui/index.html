@@ -96,6 +96,8 @@ dialog::backdrop{background:#0b2d4b66}
 dialog .top{position:sticky;top:0;background:var(--sheet);display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1.1rem 1.5rem;border-bottom:1px solid var(--line)}
 dialog h2{margin:0}
 dialog .in{padding:1rem 1.5rem 1.5rem}
+#ask{width:min(30rem,94vw);padding:1.5rem}
+#ask div{display:flex;flex-wrap:wrap;gap:.7rem}
 @media(max-width:60rem){
   html,body{height:auto}
   body{display:block}
@@ -121,9 +123,10 @@ dialog .in{padding:1rem 1.5rem 1.5rem}
 <aside id="side"></aside>
 <main id="main" aria-live="polite"></main>
 <dialog id="files"></dialog>
+<dialog id="ask"></dialog>
 <script nonce="%NONCE%">
 "use strict";
-const TOKEN="%TOKEN%";
+const TOKEN="%TOKEN%", APP=window.__TAURI__;       // the program with its own window, or the browser with server.py
 const TEXT={
 en:{
   quit:"Quit",bye:"Shutteryear is closed. You can close this tab.",lost:"Shutteryear is no longer running. Start it again to continue. Nothing is lost: earlier sortings can be undone after the restart.",
@@ -131,7 +134,7 @@ en:{
   source:"Folder to sort",target:"Where should the sorted photos go?",source_h:"Source folder",target_h:"Target folder",choose:"Choose…",scan:"Search for photos",sub:"Sorted",
   empty_h:"Your years will appear here",empty:"Each row is a year, each field a month. The more photos a month has, the darker its field.",
   safe:"Everything stays on this computer. Nothing is uploaded, deleted or overwritten.",
-  runs:"Earlier sortings in this target folder",run_n:"{n} files from {source}",run_copy:"{n} files copied from {source}",run_open:"Was interrupted.",run_none:"Undone.",undo:"Undo",undo_q:"Put {n} files back to where they were?",
+  runs:"Earlier sortings in this target folder",run_n:"{n} files from {source}",run_copy:"{n} files copied from {source}",run_open:"Was interrupted.",run_none:"Undone.",undo:"Undo",undo_q:"Put {n} files back to where they were?",close_q:"Shutteryear is still moving files. Stop after the current file and close? You can undo this sorting later.",close_yes:"Stop and close",drop:"You can also drag a folder into this window.",
   phase:{search:"Looking for photos and videos",read:"Reading dates",dates:"Choosing dates",compare:"Looking for duplicates",move:"Moving files",copy:"Copying files",verify:"Checking the result",undo:"Putting files back","":"Starting"},
   of:"{a} of {b}",found:"{n} found",cancel:"Cancel",stop:"Stop",stop_note:"You can stop at any time. Files that are already sorted stay sorted, and you can undo them.",
   when:"Which date counts?",auto:"Automatic",auto_s:"Checks in every folder which date can be trusted.",certain:"Certain dates only",certain_s:"Everything else goes to “Undated”.",custom:"My own order",custom_s:"The first date found counts.",
@@ -162,7 +165,7 @@ de:{
   source:"Welcher Ordner soll sortiert werden?",target:"Wohin sollen die sortierten Fotos?",source_h:"Quellordner",target_h:"Zielordner",choose:"Auswählen…",scan:"Fotos suchen",sub:"Sortiert",
   empty_h:"Hier erscheinen deine Jahre",empty:"Jede Zeile ist ein Jahr, jedes Feld ein Monat. Je mehr Fotos ein Monat hat, desto dunkler ist sein Feld.",
   safe:"Alles bleibt auf diesem Computer. Nichts wird hochgeladen, gelöscht oder überschrieben.",
-  runs:"Frühere Sortierungen in diesem Zielordner",run_n:"{n} Dateien aus {source}",run_copy:"{n} Dateien kopiert aus {source}",run_open:"Wurde unterbrochen.",run_none:"Rückgängig gemacht.",undo:"Rückgängig machen",undo_q:"{n} Dateien wieder an ihren alten Platz legen?",
+  runs:"Frühere Sortierungen in diesem Zielordner",run_n:"{n} Dateien aus {source}",run_copy:"{n} Dateien kopiert aus {source}",run_open:"Wurde unterbrochen.",run_none:"Rückgängig gemacht.",undo:"Rückgängig machen",undo_q:"{n} Dateien wieder an ihren alten Platz legen?",close_q:"Shutteryear verschiebt noch Dateien. Nach der aktuellen Datei anhalten und schließen? Du kannst diese Sortierung später rückgängig machen.",close_yes:"Anhalten und schließen",drop:"Du kannst einen Ordner auch in dieses Fenster ziehen.",
   phase:{search:"Suche Fotos und Videos",read:"Lese Daten aus",dates:"Wähle das passende Datum",compare:"Suche Duplikate",move:"Verschiebe Dateien",copy:"Kopiere Dateien",verify:"Prüfe das Ergebnis",undo:"Lege Dateien zurück","":"Starte"},
   of:"{a} von {b}",found:"{n} gefunden",cancel:"Abbrechen",stop:"Anhalten",stop_note:"Du kannst jederzeit anhalten. Schon sortierte Dateien bleiben sortiert und lassen sich zurücklegen.",
   when:"Welches Datum zählt?",auto:"Automatisch",auto_s:"Prüft in jedem Ordner, welchem Datum man trauen kann.",certain:"Nur sichere Daten",certain_s:"Alles andere kommt nach „Ohne Datum“.",custom:"Eigene Reihenfolge",custom_s:"Das erste gefundene Datum zählt.",
@@ -205,6 +208,7 @@ const moved=(d,min)=>{const t=new Date(d.replace(" ","T")+"Z");t.setTime(t.getTi
 const day=d=>d?new Date(d.replace(" ","T")).toLocaleDateString(lang,{day:"numeric",month:"short",year:"numeric"}):"–";
 
 async function api(name,body={}){
+  if(APP)return APP.core.invoke("api",{name,body});
   let r;
   try{r=await fetch("/api/"+name,{method:"POST",headers:{"X-Token":TOKEN},body:JSON.stringify(body)})}
   catch(e){if(view!=="end"){view="end";problem="lost";draw()}throw e}
@@ -251,7 +255,7 @@ async function look(){check=await api("check",{source,target})}
 function draw(){
   document.documentElement.lang=lang;
   document.querySelectorAll("[data-lang]").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.lang===lang);b.disabled=view==="work"});
-  $("#quit").textContent=L.quit;$("#quit").hidden=view==="work"||view==="end";
+  $("#quit").textContent=L.quit;$("#quit").hidden=!!APP||view==="work"||view==="end";
   const focus=document.activeElement&&document.activeElement.id, scroll=[side.scrollTop,main.scrollTop], old=main.dataset.view;
   ({start,work:working,preview,result:finished,end}[view])();
   main.dataset.view=view;
@@ -261,7 +265,7 @@ function draw(){
 const bad=()=>problem&&problem.problem?`<p class="note bad" role="alert">${problemText(problem)}</p>`:"";
 function start(){
   const field=(id,v)=>`<label for="${id}">${T(id)}</label><div class="path"><input id="${id}" value="${esc(v)}" spellcheck="false" autocomplete="off"><button id="pick_${id}">${T("choose")}</button></div>`;
-  side.innerHTML=`<h1>${T("title")}</h1><p>${T("intro")}</p>${field("source",source)}${field("target",target)}<div id="hint"></div><button class="go" id="scan">${T("scan")}</button>`;
+  side.innerHTML=`<h1>${T("title")}</h1><p>${T("intro")}${APP?" "+T("drop"):""}</p>${field("source",source)}${field("target",target)}<div id="hint"></div><button class="go" id="scan">${T("scan")}</button>`;
   main.innerHTML=`<div>${bad()}<h2>${T("empty_h")}</h2><p>${T("empty")}</p>${sheet({},true)}<div id="runs"></div></div><p class="soft">${T("safe")}</p>`;
   hint();
 }
@@ -364,8 +368,17 @@ async function files(bucket){
   box.innerHTML=`<div class="top"><h2>${esc(title)}</h2><button id="close">${T("close")}</button></div><div class="in">${r.total>r.files.length?`<p class="soft">${T("first",{n:r.files.length,all:r.total})}</p>`:""}<div class="scroll"><table class="data"><thead><tr><th>${T("file")}</th>${dup?`<th>${T("twin")}</th>`:`<th>${T("date")}</th><th>${T("from")}</th><th>${T("sure")}</th>`}<th>${T("goes")}</th></tr></thead><tbody>${r.files.map(f=>`<tr><td class="file">${esc(f.from)}</td>${dup?`<td class="file">${esc(f.twin)}</td>`:`<td>${day(f.date)}${f.was?`<br><small>${T("was",{d:day(f.was)})}</small>`:""}</td><td>${esc(f.source?L.g[GROUP_OF[f.source]||f.source]:"–")}</td><td class="${f.level}">${esc(L.lv[f.level])}</td>`}<td class="file">${dup&&set.copy?"–":esc(f.to)}</td></tr>`).join("")}</tbody></table></div></div>`;
   box.showModal();
 }
+function ask(question,yes){       // the window of the program has no confirm()
+  const a=$("#ask");
+  a.innerHTML=`<p>${question}</p><div><button class="go" value="yes">${esc(yes)}</button><button value="">${T("cancel")}</button></div>`;
+  a.returnValue="";a.showModal();
+  return new Promise(done=>{
+    a.onclick=e=>{if(e.target.tagName==="BUTTON")a.close(e.target.value)};
+    a.onclose=()=>done(a.returnValue==="yes");
+  });
+}
 async function undo(run,n){
-  if(!confirm(fill(L.undo_q,{n})))return;
+  if(!await ask(T("undo_q",{n}),L.undo))return;
   await work("undo",{target,run},r=>{result=r;view="result";draw()});
 }
 
@@ -437,6 +450,23 @@ document.addEventListener("change",e=>{
   plan();
 });
 document.addEventListener("toggle",e=>{const f=e.target.dataset;if(f&&"folder" in f)e.target.open?open.add(f.folder):open.delete(f.folder)},true);
+if(APP){
+  APP.event.listen("drop",e=>{
+    if(view!=="start"||document.querySelector("dialog[open]"))return;
+    const {path,x,y}=e.payload, at=document.elementFromPoint(x,y), on=at&&at.closest(".path");
+    const id=on?on.querySelector("input").id:"source";
+    $("#"+id).value=path;typed(id,path);
+  });
+  APP.event.listen("close",async()=>{       // only while something is running
+    const s=await api("status");
+    if(s.busy&&["run","undo"].includes(s.kind)){
+      if($("#ask").open||!await ask(T("close_q"),L.close_yes))return;
+    }
+    await api("cancel");
+    while((await api("status")).busy)await new Promise(r=>setTimeout(r,50));
+    await api("quit");
+  });
+}
 setInterval(()=>{if(view!=="end"&&view!=="work")api("status").catch(()=>{})},60000);
 draw();
 </script>

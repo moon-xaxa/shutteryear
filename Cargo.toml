@@ -1,7 +1,14 @@
 [workspace]
-members = ["core"]
+members = ["core", "app"]
+# The window needs more tools to build, so a plain "cargo test" leaves it out.
+default-members = ["core"]
 resolver = "3"
 
 # Checksums are unbearably slow without this, also in the tests.
 [profile.dev.package."*"]
 opt-level = 3
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

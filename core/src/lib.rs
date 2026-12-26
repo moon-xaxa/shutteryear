@@ -13,6 +13,7 @@ pub mod plan;
 pub mod reader;
 pub mod run;
 pub mod scan;
+pub mod session;
 pub mod summary;
 mod sys;
 pub mod undo;

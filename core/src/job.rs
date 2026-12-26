@@ -81,6 +81,10 @@ pub enum Problem {
     RunMissing,
     /// After copying there is nothing to undo, the originals are still there.
     UndoCopy,
+    /// Only one work at a time.
+    Busy,
+    /// Nothing was searched yet, or the plan was already carried out.
+    NoScan,
 }
 
 #[derive(Debug)]
