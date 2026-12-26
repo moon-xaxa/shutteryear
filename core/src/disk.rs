@@ -137,23 +137,30 @@ fn read(file: &mut File, block: &mut [u8]) -> io::Result<usize> {
     }
 }
 
+/// Must come after the change date: a Mac moves the creation date back if a file was changed before it was created.
+/// Useful, but no reason to give up. Linux cannot do this.
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(unused_variables))]
+fn set_created(file: &File, like: &Metadata) {
+    #[cfg(target_os = "macos")]
+    use std::os::darwin::fs::FileTimesExt;
+    #[cfg(windows)]
+    use std::os::windows::fs::FileTimesExt;
+    #[cfg(any(windows, target_os = "macos"))]
+    if let Ok(created) = like.created() {
+        let _ = file.set_times(FileTimes::new().set_created(created));
+    }
+}
+
 fn copy_details(original: &Path, copy: &Path) -> io::Result<()> {
     sys::copy_attributes(original, copy);
     let m = fs::metadata(original)?;
     let file = File::options().write(true).open(copy)?;
-    #[cfg(any(windows, target_os = "macos"))]
-    if let Ok(created) = m.created() {
-        #[cfg(target_os = "macos")]
-        use std::os::darwin::fs::FileTimesExt;
-        #[cfg(windows)]
-        use std::os::windows::fs::FileTimesExt;
-        let _ = file.set_times(FileTimes::new().set_created(created)); // useful, but no reason to give up
-    }
     let mut times = FileTimes::new().set_modified(m.modified()?);
     if let Ok(accessed) = m.accessed() {
         times = times.set_accessed(accessed);
     }
     file.set_times(times)?;
+    set_created(&file, &m);
     drop(file);
     let _ = fs::set_permissions(copy, m.permissions()); // USB sticks know no permissions
     Ok(())
@@ -161,12 +168,14 @@ fn copy_details(original: &Path, copy: &Path) -> io::Result<()> {
 
 /// Some drives (exFAT) round the change date to 2 seconds. On the way back the exact value is known.
 pub(crate) fn restore_modified(path: &Path, wanted: i64) {
-    let Ok(now) = fs::metadata(path).and_then(|m| modified(&m)) else { return };
+    let Ok(m) = fs::metadata(path) else { return };
+    let Ok(now) = modified(&m) else { return };
     if now != wanted && now.abs_diff(wanted) <= 2_000_000_000 {
         let distance = Duration::from_nanos(wanted.unsigned_abs());
         let date = if wanted < 0 { UNIX_EPOCH.checked_sub(distance) } else { UNIX_EPOCH.checked_add(distance) };
         if let (Some(date), Ok(file)) = (date, open_for_dates(path)) {
             let _ = file.set_times(FileTimes::new().set_modified(date));
+            set_created(&file, &m);
         }
     }
 }

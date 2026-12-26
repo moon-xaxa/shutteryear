@@ -8,7 +8,7 @@ use common::{Case, Fake, Tree, content, goals, jpg, modified, set_modified};
 use serde_json::{Value, json};
 use shutteryear_core::disk::{Disk, PART, Real, Why};
 use shutteryear_core::job::{Fail, Problem};
-use shutteryear_core::paths::{join, long};
+use shutteryear_core::paths::{join, key, long};
 use shutteryear_core::plan::{Goal, Layout, REPORTS, Settings, make_plan};
 use shutteryear_core::run::{Failed, Outcome, Stopped, run};
 use shutteryear_core::scan::scan;
@@ -519,7 +519,8 @@ fn a_journal_of_the_python_version() {
     let h = history(&c.s.target);
     assert_eq!((h[0].run.as_str(), h[0].count, h[0].undo), ("old", 1, true));
     assert_undone(&c.undo("old", &Real), 1);
-    assert_eq!(c.tree().into_keys().collect::<Vec<_>>(), ["Bär/a.jpg"]);
+    let names: Vec<_> = c.tree().into_keys().map(|n| key(&n)).collect(); // some drives of a Mac change the form of the umlaut
+    assert_eq!(names, ["bär/a.jpg"]);
     assert!(!c.s.target.join("2021").exists());
 }
 
