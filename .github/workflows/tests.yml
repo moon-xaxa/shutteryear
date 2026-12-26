@@ -77,6 +77,18 @@ jobs:
           SHUTTERYEAR_TARGET_DRIVE=/Volumes/STICK cargo test --locked --test plan --test run -- --test-threads 2
           SHUTTERYEAR_SOURCE_DRIVE=/Volumes/STICK cargo test --locked --test plan --test run -- --test-threads 2
         if: ${{ !cancelled() && runner.os == 'macOS' }}
+      - run: |
+          @("create vdisk file=$env:RUNNER_TEMP\stick.vhdx maximum=2048 type=expandable", "attach vdisk", "create partition primary",
+            "format fs=exfat quick label=STICK", "assign letter=S") | Set-Content stick.txt
+          diskpart /s stick.txt
+          $env:SHUTTERYEAR_TARGET_DRIVE = "S:\"
+          cargo test --locked --test plan --test run -- --test-threads 2
+          if ($LASTEXITCODE) { exit 1 }
+          $env:SHUTTERYEAR_TARGET_DRIVE = $null
+          $env:SHUTTERYEAR_SOURCE_DRIVE = "S:\"
+          cargo test --locked --test plan --test run -- --test-threads 2
+        shell: pwsh
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
       - run: cargo clippy --locked --all-targets -- -D warnings
         if: ${{ !cancelled() }}
       - run: cargo fmt --check
