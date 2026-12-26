@@ -645,9 +645,9 @@ fn numbers_for_the_interface() {
 /// The whole chain on the artificial collection: scan, plan, move, undo.
 #[test]
 fn same_answers_as_expected() {
-    let (folder, expected) = common::testdata("engine");
+    let (folder, expected) = common::testdata(&format!("engine {}", std::process::id())); // several runs at the same time
     let mut c = Case::new();
-    (c.s.source, c.s.layout, c.s.duplicates) = (folder, Layout::YearYearMonth, false);
+    (c.s.source, c.s.layout, c.s.duplicates) = (folder.clone(), Layout::YearYearMonth, false);
     let plan = c.plan();
     for (path, wanted) in expected["answers"].as_object().unwrap() {
         let m = plan.moves.iter().find(|m| m.from == *path).unwrap();
@@ -659,6 +659,7 @@ fn same_answers_as_expected() {
     let r = c.run(&plan, &Real);
     assert_done(&r, plan.moves.len());
     assert_undone(&c.undo(&r.run, &Real), plan.moves.len());
+    fs::remove_dir_all(folder).unwrap();
 }
 
 fn large(c: &Case) -> Tree {
