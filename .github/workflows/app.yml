@@ -62,6 +62,8 @@ jobs:
           Start-Process $setup /S -Wait
           $folder = "$env:LOCALAPPDATA\Shutteryear"
           Get-ChildItem $folder
+          # Lets the test control the window. Only for this program, only on this computer of GitHub.
+          reg add HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments /v shutteryear.exe /t REG_SZ /d --remote-debugging-port=9222 /f
           python -X utf8 app/test_window.py "$folder\shutteryear.exe" S:\ pictures
           if ($LASTEXITCODE) { exit 1 }
           Start-Process "$folder\uninstall.exe" /S -Wait

@@ -3,12 +3,14 @@
   python test_window.py PROGRAM SECOND_DRIVE [FOLDER_FOR_PICTURES_OF_THE_WINDOW]
 
 SECOND_DRIVE is a folder on another drive than the temporary folder. Only artificial files.
-Linux needs WebKitWebDriver, xdotool, python3-gi and python3-xlib, Windows needs msedgedriver.
+Linux needs WebKitWebDriver, xdotool, python3-gi and python3-xlib. Windows needs msedgedriver, and as an administrator
+the registry value in .github/workflows/app.yml, because WebView2 then ignores the environment variable.
 macOS has nothing to control the window of another program.
 """
 import base64
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -21,7 +23,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(HERE, "..", "prototype"))
 from test_engine import jpg
 
-PORT = 4455
+PORT, DEBUG = 4455, 9222
 WINDOWS = sys.platform == "win32"
 ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
 
@@ -40,7 +42,13 @@ class Window:
     def __init__(self, program, pictures):
         options = {"webkitgtk:browserOptions": {"binary": os.path.abspath(program), "args": []}}
         if WINDOWS:
-            options = {"browserName": "webview2", "ms:edgeOptions": {"binary": os.path.abspath(program), "args": []}}
+            subprocess.Popen([program], env=os.environ | {"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": f"--remote-debugging-port={DEBUG}"})
+            for _ in range(300):
+                with socket.socket() as c:
+                    if c.connect_ex(("127.0.0.1", DEBUG)) == 0:
+                        break
+                time.sleep(0.1)
+            options = {"browserName": "webview2", "ms:edgeOptions": {"debuggerAddress": f"127.0.0.1:{DEBUG}"}}
         self.s = "/session/" + ask("POST", "/session", {"capabilities": {"alwaysMatch": options}})["sessionId"]
         self.pictures = pictures
 
@@ -255,7 +263,7 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     os.environ.update(TAURI_AUTOMATION="true", TAURI_WEBVIEW_AUTOMATION="true", GDK_BACKEND="x11")
     name = os.path.join(os.environ.get("EDGEWEBDRIVER", ""), "msedgedriver") if WINDOWS else "WebKitWebDriver"
-    driver = subprocess.Popen([name, f"--port={PORT}"])
+    driver = subprocess.Popen([name, f"--port={PORT}"] + ["--disable-build-check"] * WINDOWS)     # WebView2 is often a version behind
     try:
         time.sleep(0.5)
         main(*sys.argv[1:])
