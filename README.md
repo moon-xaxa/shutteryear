@@ -17,13 +17,28 @@ Pictures from old phone/            Sorted/
                                       Duplicates/
 ```
 
-> **Early version.** It has been used on Windows 11. On macOS and Linux only the automatic tests have been run so far, nobody has tried the interface there yet. Keep a backup of your photos, as you should with any program that moves files.
+> **Early version.** The packages are installed and used automatically on Windows and Linux before each release. On macOS the program is started and its sorting is tested, but nobody has clicked through the window there yet. Keep a backup of your photos, as you should with any program that moves files.
 
-## Start
+## Download
+
+**[Download the latest version](https://github.com/moon-xaxa/shutteryear/releases/latest)** and choose the file for your computer:
+
+| System | File | First start |
+|---|---|---|
+| Windows | `…_x64-setup.exe` | Windows warns about an unknown publisher: **More info → Run anyway**. If [Smart App Control](#windows-smart-app-control) is on, it blocks the program. |
+| macOS, Intel and Apple chips | `…_universal.dmg` | Drag Shutteryear into Applications and open it. macOS refuses the first time. Then go to **System Settings → Privacy & Security** and click **Open Anyway**. |
+| Ubuntu 24.04 or newer, and similar | `…_amd64.deb` | Install it with `sudo apt install ./Shutteryear_*.deb`. |
+| Other current Linux systems | `…_amd64.AppImage` | Make the file executable and start it. |
+
+The warnings appear because the program is not signed. Signing costs money every year, and Shutteryear is free. Only download it from this page. `SHA256SUMS.txt` lets you check that a file is complete.
+
+### Without installing: the Python version
+
+It has the same interface, but opens in your browser. It also runs only on your own computer.
 
 1. Install [Python](https://www.python.org/downloads/) 3.12 or newer. Nothing else is needed.
 2. Download this project (**Code → Download ZIP**) and unpack it.
-3. Double-click `Start Shutteryear.cmd`. The program opens in your browser, but it runs only on your own computer.
+3. Double-click `Start Shutteryear.cmd`.
 
 On macOS and Linux, start it with `python3 prototype/server.py`. On some Linux systems the window for choosing a folder needs the package `python3-tk`. Without it, type the folder path instead.
 
@@ -71,7 +86,7 @@ MTS and M2TS videos of AVCHD camcorders carry the recording date in the picture 
 
 Some Windows 11 computers have **Smart App Control** switched on. It blocks programs that are neither signed nor known to Microsoft, and it has no exceptions for single programs.
 
-The current version is a Python program, not an `.exe`. It has been run on a computer with Smart App Control switched on. A later `.exe` version will not be signed at first, so Smart App Control will probably block it. Please do not switch off Smart App Control just for Shutteryear.
+The installer is not signed, so Smart App Control will probably block it. The Python version has been run on a computer with Smart App Control switched on, so use that one instead. Please do not switch off Smart App Control just for Shutteryear.
 
 ## Known limits
 
@@ -82,7 +97,18 @@ The current version is a Python program, not an `.exe`. It has been run on a com
 
 ## For developers
 
-Shutteryear uses only the Python standard library. The tests also need [Pillow](https://pypi.org/project/pillow/), and they create all their photos and videos themselves.
+| Folder | Content |
+|---|---|
+| `core` | sorting in Rust, without a window |
+| `app` | the window ([Tauri](https://tauri.app)) and the packages |
+| `prototype` | the Python version, and `ui/index.html`, the interface of both versions |
+
+```
+cargo test                                       (the sorting, needs Python with Pillow to create test files)
+cd app && npx @tauri-apps/cli@2.13.1 build       (the packages)
+```
+
+The Python version uses only the standard library. Its tests also need [Pillow](https://pypi.org/project/pillow/), and they create all their photos and videos themselves.
 
 ```
 cd prototype
@@ -107,7 +133,15 @@ Please do not attach private photos to bug reports. The format, the camera model
 
 Shutteryear sortiert einen Ordner voller Fotos und Videos nach Jahr und Monat. Es ist kostenlos, läuft ohne Internet und braucht kein Konto. Die Oberfläche gibt es auf Deutsch und Englisch.
 
-**Starten:** [Python](https://www.python.org/downloads/) ab Version 3.12 installieren, dieses Projekt über **Code → Download ZIP** herunterladen, entpacken und `Start Shutteryear.cmd` doppelt anklicken. Das Programm öffnet sich im Browser, läuft aber nur auf deinem Computer.
+**[Neueste Version herunterladen](https://github.com/moon-xaxa/shutteryear/releases/latest)**
+
+- **Windows:** die Datei mit `setup.exe`. Windows warnt vor einem unbekannten Herausgeber: **Weitere Informationen → Trotzdem ausführen**.
+- **Mac:** die `.dmg`-Datei. Shutteryear in „Programme“ ziehen und öffnen. Beim ersten Mal lehnt der Mac ab. Dann in **Systemeinstellungen → Datenschutz & Sicherheit** auf **Dennoch öffnen** klicken.
+- **Linux:** `.deb` für Ubuntu ab 24.04, sonst das AppImage.
+
+Die Warnungen kommen, weil das Programm nicht signiert ist. Eine Signatur kostet jedes Jahr Geld, und Shutteryear ist kostenlos.
+
+**Ohne Installation:** [Python](https://www.python.org/downloads/) ab Version 3.12 installieren, dieses Projekt über **Code → Download ZIP** herunterladen, entpacken und `Start Shutteryear.cmd` doppelt anklicken. Diese Version öffnet sich im Browser, läuft aber auch nur auf deinem Computer.
 
 **Gut zu wissen:**
 
@@ -115,6 +149,6 @@ Shutteryear sortiert einen Ordner voller Fotos und Videos nach Jahr und Monat. E
 - Es wird nichts überschrieben und kein Foto gelöscht. Gleiche Dateien kommen nach „Duplikate“.
 - Shutteryear prüft in jedem Ordner, welchem Datum man trauen kann, und zeigt an, ob ein Datum sicher oder geschätzt ist.
 - Eine falsch gestellte Kamerauhr lässt sich ausgleichen, und Ordner wie „Geburtstag“ können zusammenbleiben.
-- Das ist eine frühe Version. Benutzt wurde sie bisher unter Windows 11. Unter macOS und Linux liefen nur die automatischen Tests. Mach vorher eine Sicherung deiner Fotos.
+- Das ist eine frühe Version. Unter Windows und Linux wird sie vor jeder Veröffentlichung automatisch installiert und bedient. Auf dem Mac wird sie nur gestartet, das Sortieren selbst ist dort getestet. Mach vorher eine Sicherung deiner Fotos.
 
-**Smart App Control:** Diese Schutzfunktion von Windows 11 blockiert unbekannte Programme ohne Signatur. Die jetzige Python-Version lief auf einem Computer, auf dem sie eingeschaltet war. Eine spätere `.exe` wird anfangs nicht signiert sein und deshalb wahrscheinlich blockiert. Schalte Smart App Control nicht extra für Shutteryear aus.
+**Smart App Control:** Diese Schutzfunktion von Windows 11 blockiert unbekannte Programme ohne Signatur, also wahrscheinlich auch den Installer. Nimm dann die Python-Version, sie lief auf einem Computer mit eingeschalteter Smart App Control. Schalte die Funktion nicht extra für Shutteryear aus.
